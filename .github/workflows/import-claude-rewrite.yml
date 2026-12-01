@@ -1,0 +1,60 @@
+name: Import SIGNAL rewrite and publish Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".signal-rewrite.part.*"
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: signal-rewrite-import
+  cancel-in-progress: false
+
+jobs:
+  import-test-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Reassemble and import uploaded rewrite
+        shell: bash
+        run: |
+          cat .signal-rewrite.part.* > /tmp/signal-rewrite.zip
+          rm -f .signal-rewrite.part.*
+          mkdir -p /tmp/signal-rewrite
+          unzip -q /tmp/signal-rewrite.zip -d /tmp/signal-rewrite
+          test -d /tmp/signal-rewrite/signal-main
+          rsync -a --delete --exclude='.git' /tmp/signal-rewrite/signal-main/ ./
+      - name: Install dependencies
+        run: npm install
+      - name: Run tests
+        run: npm test
+      - name: Typecheck client and server
+        run: npm run typecheck
+      - name: Build browser preview
+        run: npm run build:pages
+      - name: Commit imported source to main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Replace SIGNAL with Claude rewrite"
+          git push origin HEAD:main
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/pages
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
