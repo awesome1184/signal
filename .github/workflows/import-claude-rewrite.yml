@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - ".signal-rewrite.part.*"
+      - ".signal-rewrite.trigger"
 
 permissions:
   contents: write
@@ -28,8 +28,9 @@ jobs:
       - name: Reassemble and import uploaded rewrite
         shell: bash
         run: |
-          cat .signal-rewrite.part.* > /tmp/signal-rewrite.zip
-          rm -f .signal-rewrite.part.*
+          cat .signal-rewrite.part.* > /tmp/signal-rewrite.zip.b64
+          base64 --decode /tmp/signal-rewrite.zip.b64 > /tmp/signal-rewrite.zip
+          rm -f .signal-rewrite.part.* .signal-rewrite.trigger
           mkdir -p /tmp/signal-rewrite
           unzip -q /tmp/signal-rewrite.zip -d /tmp/signal-rewrite
           test -d /tmp/signal-rewrite/signal-main
