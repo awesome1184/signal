@@ -244,31 +244,30 @@ for (const [promptId, records] of Object.entries(BANK)) {
   ANSWER_INDEX_BY_PROMPT.set(promptId, aliases);
 }
 
-let cachedAnswerEntries: AnswerEntry[] | null = null;
-
-
-function answerRecordId(_promptId: string, record: AnswerRecord): string {
-  // The same canonical answer is one archive item even if it qualifies for multiple questions.
-  return normalizeAnswer(record.aliases[0] ?? '');
+/** Build the prompt-specific pool before archive-wide canonical de-duplication. */
+export function getPromptAnswerEntries(promptId: string): AnswerEntry[] {
+  return (BANK[promptId] ?? []).map((record) => ({
+    id: answerRecordId(promptId, record),
+    promptId,
+    canonical: record.aliases[0] ?? '',
+    aliases: [...record.aliases],
+    score: record.score,
+    tier: record.tier,
+    note: record.note
+  }));
 }
 
-/** Flatten the approved answer database for archive rotation and auditing. */
+/** Flatten the approved answer database for archive rotation and auditing.
+ * A canonical answer shared by multiple questions is one archive item, but
+ * remains valid in each question's own answer pool.
+ */
 export function getAnswerEntries(): AnswerEntry[] {
   if (cachedAnswerEntries) return cachedAnswerEntries;
   const unique = new Map<string, AnswerEntry>();
-  for (const [promptId, records] of Object.entries(BANK)) {
-    for (const record of records) {
-      const id = answerRecordId(promptId, record);
-      if (unique.has(id)) continue;
-      unique.set(id, {
-        id,
-        promptId,
-        canonical: record.aliases[0] ?? '',
-        aliases: [...record.aliases],
-        score: record.score,
-        tier: record.tier,
-        note: record.note
-      });
+  for (const promptId of Object.keys(BANK)) {
+    for (const entry of getPromptAnswerEntries(promptId)) {
+      if (unique.has(entry.id)) continue;
+      unique.set(entry.id, entry);
     }
   }
   cachedAnswerEntries = [...unique.values()];
