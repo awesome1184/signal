@@ -244,6 +244,13 @@ for (const [promptId, records] of Object.entries(BANK)) {
   ANSWER_INDEX_BY_PROMPT.set(promptId, aliases);
 }
 
+let cachedAnswerEntries: AnswerEntry[] | null = null;
+
+function answerRecordId(_promptId: string, record: AnswerRecord): string {
+  // The same canonical answer is one archive item even if it qualifies for multiple questions.
+  return normalizeAnswer(record.aliases[0] ?? '');
+}
+
 /** Build the prompt-specific pool before archive-wide canonical de-duplication. */
 export function getPromptAnswerEntries(promptId: string): AnswerEntry[] {
   return (BANK[promptId] ?? []).map((record) => ({
