@@ -1,8 +1,13 @@
 name: Deploy SIGNAL browser preview
 
 on:
-  # Pages stays manual so ordinary fixes and CI runs never publish a preview.
+  # Pages stays manual; ordinary commits never publish a preview.
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/pages-deploy-trigger
 
 permissions:
   contents: read
