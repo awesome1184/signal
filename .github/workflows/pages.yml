@@ -1,18 +1,7 @@
 name: Deploy SIGNAL browser preview
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/pages.yml"
-      - ".nvmrc"
-      - "package.json"
-      - "vite.pages.config.ts"
-      - "src/client/**"
-      - "src/server/**"
-      - "src/shared/**"
-      - "tests/**"
-      - "tsconfig.json"
+  # Pages stays manual so ordinary fixes and CI runs never publish a preview.
   workflow_dispatch:
 
 permissions:

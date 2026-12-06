@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { evaluateAnswer, getAnswerEntries, getTestAnswer, normalizeAnswer } = await import('../node_modules/.cache/signal-test-dist/answerBank.js');
+const { evaluateAnswer, getAnswerEntries, getPromptAnswerEntries, getTestAnswer, normalizeAnswer } = await import('../node_modules/.cache/signal-test-dist/answerBank.js');
 const { getQuestionBank, getPromptById, getDailyPrompts, getNewYorkDateKey } = await import('../node_modules/.cache/signal-test-dist/game.js');
 const { parsePlayerRun } = await import('../node_modules/.cache/signal-test-dist/playerRun.js');
 
@@ -375,26 +375,33 @@ test('2026-11-18 Phase A questions are answer-ready after the separate Phase B c
 });
 
 
-test('2026-11-19 Phase A questions become answer-ready only after the separate Phase B answer catalog is registered', () => {
+test('2026-11-19 Phase A pools retain all question answers while the archive de-duplicates shared canonicals', () => {
   const expectedCounts = {"fungus-species":50,"tree-species":60,"moss-species":50,"algal-species":50,"salamander-species":50,"polychaete-species":50,"marine-crab-species":50,"marine-mammal-species":112,"geonames-peninsula":52,"university-whed":42,"tramway-city":72,"nhl-player":100,"nfl-player":61,"oscar-acting-nominee":107};
   const ids = Object.keys(expectedCounts);
   const questionIds = new Set(getQuestionBank().map((question) => question.id));
-  const entries = getAnswerEntries();
-  const batchEntries = entries.filter((entry) => ids.includes(entry.promptId));
-  assert.equal(batchEntries.length, 906);
-  assert.ok(batchEntries.filter((entry) => entry.score === 85).length > batchEntries.length / 2);
+  const archiveEntries = getAnswerEntries();
+  const rawBatchEntries = ids.flatMap((id) => getPromptAnswerEntries(id));
+  const archiveBatchEntries = archiveEntries.filter((entry) => ids.includes(entry.promptId));
+
+  assert.equal(rawBatchEntries.length, 906, 'all source-backed records must remain available to their own question');
+  assert.ok(rawBatchEntries.filter((entry) => entry.score === 85).length > rawBatchEntries.length / 2);
+  assert.equal(new Set(archiveEntries.map((entry) => entry.id)).size, archiveEntries.length,
+    'the shared archive must contain one entry per canonical answer');
+  assert.ok(archiveBatchEntries.length <= rawBatchEntries.length,
+    'archive de-duplication may collapse canonicals already present in older pools');
 
   const batchAliases = new Set();
-  for (const entry of batchEntries) {
+  for (const entry of rawBatchEntries) {
     for (const alias of entry.aliases) {
       const normalized = normalizeAnswer(alias);
-      assert.ok(!batchAliases.has(normalized), `duplicate normalized alias across the batch: ${alias}`);
+      assert.ok(!batchAliases.has(normalized), `duplicate normalized alias across the 2026-11-19 batch: ${alias}`);
       batchAliases.add(normalized);
     }
   }
+
   for (const id of ids) {
     assert.ok(questionIds.has(id), `expected question catalog entry for ${id}`);
-    const pool = entries.filter((entry) => entry.promptId === id);
+    const pool = getPromptAnswerEntries(id);
     assert.equal(pool.length, expectedCounts[id], `wrong answer count for ${id}`);
     for (const score of [10, 15, 30, 60, 85, 100]) {
       assert.ok(pool.some((entry) => entry.score === score), `expected ${score}-point entry for ${id}`);
