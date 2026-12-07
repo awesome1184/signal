@@ -91,7 +91,7 @@ export const QUESTION_SUBMISSIONS_DAILY_2026_11_17: Prompt[] = [
   {
     id: 'academy-award-winning-film',
     channel: 'ACADEMY AWARDS',
-    prompt: 'Name a feature film that won a competitive Academy Award.',
+    prompt: 'Name a movie that won an Academy Award.',
     context: 'The answer must be a feature-length film listed as a winner in at least one competitive film category in the official Academy Awards Database. Animated, documentary, international, and live-action feature films qualify. Short films, nominees that did not win, honorary awards, and Scientific and Technical Award recipient organizations do not qualify.',
     hint: 'A film can qualify through acting, directing, writing, picture, international feature, animation, documentary, or craft categories.'
   },
@@ -105,7 +105,7 @@ export const QUESTION_SUBMISSIONS_DAILY_2026_11_17: Prompt[] = [
   {
     id: 'nba-player',
     channel: 'NBA HISTORY',
-    prompt: 'Name a player who made at least one regular-season appearance in the National Basketball Association.',
+    prompt: 'Name an NBA player.',
     context: 'The answer must be an individual credited with at least one regular-season appearance in the NBA. Players from every NBA season qualify, including players with only one appearance. ABA-only players, WNBA players, preseason-only participants, coaches, and players who never appeared in an NBA regular-season game do not qualify.',
     hint: 'The player list spans the league’s earliest seasons through current rosters and includes many short-career players.'
   },
@@ -119,7 +119,7 @@ export const QUESTION_SUBMISSIONS_DAILY_2026_11_17: Prompt[] = [
   {
     id: 'emmy-nominated-series',
     channel: 'TELEVISION ACADEMY',
-    prompt: 'Name a television series or miniseries that received a Primetime Emmy nomination.',
+    prompt: 'Name a TV series that received a Primetime Emmy nomination.',
     context: 'The answer must be a television series, limited series, miniseries, or anthology series with at least one nomination in the Primetime Emmy Awards, including Primetime Creative Arts categories, as recorded by the Television Academy. Daytime, International, News and Documentary, Sports, Children’s and Family, and regional Emmy nominations do not qualify. Use the program’s recognized title.',
     hint: 'Drama, comedy, animation, reality, variety, limited series, and technical categories all provide eligible programs.'
   }
