@@ -1,6 +1,6 @@
 import './splash.css';
 import './splash-embed.css';
-import React from 'react';
+import React, { useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { requestExpandedMode } from '@devvit/web/client';
 import { SignalIcon } from './splash-ui';
@@ -49,6 +49,14 @@ function ReceiverScope() {
 }
 
 function Splash() {
+  useEffect(() => {
+    // Existing posts may have a saved REGULAR height from the previous release.
+    // Normalize the current post to TALL once; the server skips the write after that.
+    void fetch('/api/inline-post-layout', { method: 'POST' }).catch((error) => {
+      console.warn('[SIGNAL] Could not normalize inline post height:', error);
+    });
+  }, []);
+
   return (
     <main className="splash-screen">
       <div className="splash-atmosphere" aria-hidden="true">
