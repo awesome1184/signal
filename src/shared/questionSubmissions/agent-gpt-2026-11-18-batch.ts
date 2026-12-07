@@ -55,7 +55,7 @@ export const QUESTION_SUBMISSIONS_DAILY_2026_11_18: Prompt[] = [
   {
     id: 'usgs-waterfall',
     channel: 'USGS WATERFALL INVENTORY',
-    prompt: 'Name a waterfall recorded in the USGS Waterfalls and Rapids dataset.',
+    prompt: 'Name a waterfall.',
     context: 'The answer must be a named waterfall feature in the USGS Waterfalls and Rapids in the Conterminous United States dataset. Use the recorded waterfall name or an unambiguous official variant. Rapids, unnamed features, duplicate records for the same fall, and locations outside the dataset’s conterminous-US coverage do not qualify.',
     hint: 'The inventory combines field and map records from the World Waterfall Database, US Forest Service sources, and the USGS geographic-names system.'
   },
@@ -69,28 +69,28 @@ export const QUESTION_SUBMISSIONS_DAILY_2026_11_18: Prompt[] = [
   {
     id: 'geonames-island',
     channel: 'GEONAMES ISLAND GAZETTEER',
-    prompt: 'Name an island or islet listed in GeoNames.',
+    prompt: 'Name an island.',
     context: 'The answer must be a named GeoNames feature in feature class T with feature code ISL or ISLET. Use the primary name or a documented alternate name for that same feature. Island groups recorded only as ISLS, artificial islands, land-tied islands, and duplicate spellings of one island do not count as separate answers.',
     hint: 'GeoNames records islands from large inhabited islands to remote oceanic islets.'
   },
   {
     id: 'geonames-cave',
     channel: 'GEONAMES CAVE GAZETTEER',
-    prompt: 'Name a cave listed in GeoNames.',
+    prompt: 'Name a cave.',
     context: 'The answer must be a named GeoNames feature with feature class S and feature code CAVE. Use the primary name or a documented alternate name for the same cave. Burial caves recorded only as BUR, natural tunnels, mines, and unnamed cavities do not qualify as separate cave entries.',
     hint: 'The gazetteer includes caves in karst regions, mountains, deserts, and coastal cliffs.'
   },
   {
     id: 'geonames-dam',
     channel: 'GEONAMES WATER INFRASTRUCTURE',
-    prompt: 'Name a dam listed in GeoNames.',
+    prompt: 'Name a dam.',
     context: 'The answer must be a named GeoNames feature with feature class S and feature code DAM. Use the primary name or a documented alternate name for that same dam. Ruined dams (DAMQ), subsurface dams (DAMSB), weirs, spillways, dikes, and hydroelectric stations do not qualify as separate dams.',
     hint: 'GeoNames includes dams on rivers and reservoirs around the world, from major hydroelectric projects to smaller water-control structures.'
   },
   {
     id: 'grammy-winning-album',
     channel: 'GRAMMY AWARD ARCHIVE',
-    prompt: 'Name an album that won a competitive Grammy Award.',
+    prompt: 'Name a Grammy Award-winning album.',
     context: 'The answer must be an album or soundtrack album explicitly credited as a winner in at least one competitive Grammy category in the Recording Academy’s official awards archive. Nominees that did not win, singles, songs, artists, producers, and noncompetitive honors do not qualify as albums.',
     hint: 'Eligible albums span pop, rock, rap, country, jazz, classical, Latin, global, folk, comedy, and soundtrack categories.'
   },
@@ -104,7 +104,7 @@ export const QUESTION_SUBMISSIONS_DAILY_2026_11_18: Prompt[] = [
   {
     id: 'olympic-medalist',
     channel: 'OLYMPIC RESULTS ARCHIVE',
-    prompt: 'Name an athlete who won an Olympic medal.',
+    prompt: 'Name an Olympic medalist.',
     context: 'The answer must be an athlete credited with a gold, silver, or bronze medal in the official Olympic Games, Summer or Winter. Athletes in team events count when credited in the official results. Demonstration events, Youth Olympic Games, non-Olympic championships, and athletes who only competed without medalling do not qualify.',
     hint: 'The archive spans more than a century of Summer and Winter Games, including individual and team events.'
   },
@@ -118,7 +118,7 @@ export const QUESTION_SUBMISSIONS_DAILY_2026_11_18: Prompt[] = [
   {
     id: 'ngc-ic-galaxy',
     channel: 'NGC / IC DEEP SKY CATALOGUE',
-    prompt: 'Name a galaxy listed in the New General Catalogue or Index Catalogue.',
+    prompt: 'Name a galaxy.',
     context: 'The answer must be an object in the NGC or IC catalogue whose astronomical object type is a galaxy. Use its NGC or IC designation or a recognized proper name for the same object. Star clusters, nebulae, individual stars, duplicate catalogue designations for one galaxy, and objects not in either catalogue do not qualify.',
     hint: 'Beyond famous spiral galaxies, the catalogues include dwarf, lenticular, elliptical, irregular, and interacting galaxies.'
   }
