@@ -26,7 +26,7 @@ export const QUESTION_SUBMISSIONS_LATE_BATCH: Prompt[] = [
   {
     id: 'mammal-species',
     channel: 'MAMMAL DIVERSITY',
-    prompt: 'Name a living mammal species other than a bat.',
+    prompt: 'Name a mammal other than a bat.',
     context: 'The answer must be an accepted extant species in the American Society of Mammalogists’ Mammal Diversity Database. Bats (order Chiroptera) are excluded because SIGNAL has a separate bat-species question. Use the accepted scientific binomial or an unambiguous recognized common name. Do not count subspecies, synonyms, domestic breeds, or species classified as extinct.',
     hint: 'Think across primates, rodents, carnivores, hoofed mammals, marsupials, and marine mammals.',
   },
@@ -110,7 +110,7 @@ export const QUESTION_SUBMISSIONS_LATE_BATCH: Prompt[] = [
   {
     id: 'national-capital-city',
     channel: 'WORLD CAPITALS',
-    prompt: 'Name the capital city of a United Nations member state or observer state.',
+    prompt: 'Name a national capital city.',
     context: 'The answer must be a city officially designated by a current UN member state or UN observer state as its national capital or seat of national government. Where a country formally recognizes more than one capital or has a distinct constitutional and administrative capital, each officially designated city qualifies. Provincial, state, regional, and former capitals do not qualify unless they remain an officially designated national capital.',
     hint: 'Some countries have more than one capital role, and a few have changed capitals in recent decades.',
   },
