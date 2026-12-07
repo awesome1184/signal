@@ -71,8 +71,13 @@ async function mutatePlayerRun<T>(
   const key = runKey(day, userId);
   for (let attempt = 0; attempt < 8; attempt++) {
     const transaction = await redis.watch(key);
-    // Read through the watched transaction before deciding which state to commit.
-    const currentRaw = await transaction.get(key);
+    // Devvit 0.15.6's generated TxClientLike declaration incorrectly types get().
+    // The documented runtime result is the stored string; keep the transaction receiver.
+    const transactionGet = transaction.get as unknown as (
+      this: typeof transaction,
+      key: string
+    ) => Promise<string | null | undefined>;
+    const currentRaw = await transactionGet.call(transaction, key);
     const current = parsePlayerRun(currentRaw ?? null);
     const plan = update(current);
     if (!plan.write) {
@@ -173,7 +178,11 @@ app.get('/api/health', async (c) => {
     await redis.set(probeKey, 'before');
     const transaction = await redis.watch(probeKey);
     try {
-      const watchedValue = await transaction.get(probeKey);
+      const transactionGet = transaction.get as unknown as (
+        this: typeof transaction,
+        key: string
+      ) => Promise<string | null | undefined>;
+      const watchedValue = await transactionGet.call(transaction, probeKey);
       if (watchedValue !== 'before') {
         throw new Error('Redis watched read returned ' + String(watchedValue) + ' instead of the expected value.');
       }
