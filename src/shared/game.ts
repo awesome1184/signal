@@ -108,6 +108,11 @@ export function getDailyQuestionBank(): Prompt[] {
   return [...DAILY_QUESTION_BANK];
 }
 
+/** Return only public questions that currently have at least one accepted catalog answer. */
+export function getAnswerableDailyQuestionBank(answerableQuestionIds: ReadonlySet<string>): Prompt[] {
+  return DAILY_QUESTION_BANK.filter((prompt) => answerableQuestionIds.has(prompt.id));
+}
+
 /** Resolve a stable question ID without rebuilding and scanning the full bank. */
 export function getPromptById(id: string): Prompt | undefined {
   return QUESTION_BY_ID.get(id);
