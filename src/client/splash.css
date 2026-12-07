@@ -14,8 +14,8 @@
 }
 
 * { box-sizing: border-box; }
-html, body, #root { width: 100%; min-height: 100%; margin: 0; }
-body { min-width: 320px; min-height: 100vh; background: #06131c; }
+html, body, #root { width: 100%; height: 100%; min-height: 0; margin: 0; overflow: clip; }
+body { min-width: 0; min-height: 0; height: 100%; background: #06131c; }
 button { font: inherit; cursor: pointer; }
 
 .splash-screen {
@@ -277,4 +277,168 @@ button { font: inherit; cursor: pointer; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+
+/* Inline Reddit preview: fit the entire launch screen inside a REGULAR 320px post.
+   This deliberately creates no nested scrolling area; touch scrolling belongs to Reddit. */
+.splash-screen {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  max-height: 320px;
+  overflow: clip;
+}
+.splash-wrap {
+  width: calc(100% - 32px);
+  height: 100%;
+  margin: 0 auto;
+  display: grid;
+  grid-template-rows: 42px minmax(0, 1fr) 44px 22px;
+  row-gap: 4px;
+}
+.splash-header {
+  min-height: 0;
+  height: 42px;
+  gap: 10px;
+}
+.splash-mark { width: 30px; height: 30px; }
+.splash-identity { gap: 8px; }
+.splash-wordmark { font-size: 23px; }
+.splash-tagline { margin-top: 3px; font-size: 6px; letter-spacing: .12em; }
+.splash-header-status { gap: 5px; font-size: 6px; letter-spacing: .06em; }
+.header-status-dot { width: 5px; height: 5px; }
+.splash-hero {
+  min-height: 0;
+  padding: 7px 0;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr);
+  gap: 10px;
+  align-items: center;
+}
+.splash-copy { min-width: 0; max-width: none; }
+.splash-eyebrow { font-size: 7px; letter-spacing: .09em; gap: 5px; }
+.splash-copy h1 {
+  margin: 7px 0 8px;
+  font-size: clamp(28px, 4.2vw, 43px);
+  line-height: .86;
+  letter-spacing: -.035em;
+}
+.splash-intro {
+  margin: 0 0 9px;
+  font-size: 9px;
+  line-height: 1.35;
+}
+.splash-play {
+  width: 100%;
+  min-height: 45px;
+  padding: 6px 8px;
+  gap: 7px;
+  border-radius: 5px;
+}
+.play-button-icon { flex-basis: 25px; width: 25px; height: 25px; }
+.play-button-icon span {
+  border-top-width: 4px;
+  border-bottom-width: 4px;
+  border-left-width: 6px;
+}
+.play-button-copy { gap: 3px; }
+.play-button-copy strong { font-size: 8px; letter-spacing: .015em; white-space: nowrap; }
+.play-button-copy small { font-size: 5px; letter-spacing: 0; white-space: nowrap; }
+.play-arrow { font-size: 17px; }
+.splash-promise { display: none; }
+
+.receiver-panel {
+  min-width: 0;
+  padding: 8px;
+  border-radius: 7px;
+}
+.receiver-panel::before { inset: 3px; }
+.receiver-topline, .receiver-bottomline { gap: 5px; font-size: 6px; letter-spacing: .045em; }
+.receiver-state { gap: 4px; white-space: nowrap; }
+.receiver-station { font-size: 5px; white-space: nowrap; }
+.scope-window {
+  height: 90px;
+  min-height: 0;
+  margin: 7px 0;
+  border-radius: 3px;
+}
+.scope-grid { background-size: 20px 20px; }
+.scope-corner { width: 7px; height: 7px; }
+.scope-corner-tl { top: 4px; left: 4px; }
+.scope-corner-tr { top: 4px; right: 4px; }
+.scope-corner-bl { bottom: 4px; left: 4px; }
+.scope-corner-br { bottom: 4px; right: 4px; }
+.scope-readout { display: none; }
+.receiver-bottomline { gap: 5px; }
+.receiver-bottomline > span:first-child { display: none; }
+.frequency-bars { height: 12px; gap: 2px; }
+.frequency-bars i { height: 4px; }
+.frequency-bars i:nth-child(3n) { height: 7px; }
+.frequency-bars i:nth-child(5n) { height: 10px; }
+.receiver-caption { display: none; }
+
+.splash-specs {
+  min-height: 0;
+  height: 44px;
+  padding: 4px 8px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  border-radius: 5px;
+}
+.spec-item { gap: 5px; }
+.spec-number { font-size: 23px; }
+.spec-unit { margin-left: 1px; font-size: 7px; }
+.spec-copy { min-width: 0; gap: 2px; white-space: normal; }
+.spec-copy b { font-size: 6px; letter-spacing: .015em; white-space: nowrap; }
+.spec-copy small { font-size: 5px; letter-spacing: 0; white-space: nowrap; }
+.spec-rule, .spec-explainer { display: none; }
+.splash-footer {
+  min-height: 0;
+  height: 22px;
+  gap: 8px;
+  font-size: 6px;
+  letter-spacing: .035em;
+}
+.splash-footer > div { gap: 5px; white-space: nowrap; }
+.splash-footer > span:nth-child(2) { display: none; }
+.footer-station { font-size: 5px; }
+
+/* Narrow phones: keep the same one-screen card, shrink the scope rather than
+   stacking it below the CTA where it would force an iframe scroll. */
+@media (max-width: 520px) {
+  .splash-wrap { width: calc(100% - 20px); }
+  .splash-header-status { max-width: 100px; line-height: 1.3; white-space: nowrap; }
+  .splash-header-status b { display: inline; }
+  .splash-hero { grid-template-columns: minmax(0, 1.25fr) minmax(0, .75fr); gap: 7px; }
+  .splash-eyebrow { display: none; }
+  .splash-copy h1 { font-size: clamp(23px, 7.4vw, 34px); margin: 0 0 7px; }
+  .splash-copy h1 br { display: none; }
+  .splash-intro { display: none; }
+  .splash-play { min-height: 43px; padding: 5px 6px; gap: 5px; }
+  .play-button-icon { flex-basis: 21px; width: 21px; height: 21px; }
+  .play-button-copy strong { font-size: 7px; }
+  .play-button-copy small { display: none; }
+  .receiver-panel { padding: 6px; }
+  .receiver-station { display: none; }
+  .scope-window { height: 76px; margin: 6px 0; }
+  .receiver-bottomline > span:last-child { font-size: 5px; }
+  .splash-specs { padding-inline: 5px; gap: 2px; }
+  .spec-item { gap: 3px; }
+  .spec-number { font-size: 20px; }
+  .spec-copy b { font-size: 5px; }
+  .spec-copy small { font-size: 4.5px; }
+  .footer-station { font-size: 4.5px; }
+}
+@media (max-width: 360px) {
+  .splash-wrap { width: calc(100% - 14px); }
+  .splash-wordmark { font-size: 21px; }
+  .splash-tagline { font-size: 5px; }
+  .splash-header-status { font-size: 5px; }
+  .splash-hero { grid-template-columns: minmax(0, 1.3fr) minmax(0, .7fr); gap: 5px; }
+  .splash-copy h1 { font-size: 23px; }
+  .spec-number { font-size: 18px; }
+  .spec-copy b { font-size: 4.5px; }
+  .spec-copy small { display: none; }
+  .footer-station { display: none; }
 }
