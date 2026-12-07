@@ -5,7 +5,7 @@ import { createServer, getServerPort, context, redis, reddit } from '@devvit/web
 import { getNewYorkDateKey, getPromptById, MAX_SCORE, ROUND_SECONDS } from '../shared/game';
 import { evaluateAnswer, normalizeAnswer } from '../shared/answerBank';
 import { parsePlayerRun, type PlayerRun } from '../shared/playerRun';
-import { getRotatedDailySelection } from './contentRotation';
+import { getRotatedDailySelection, ROTATION_KEY } from './contentRotation';
 
 const app = new Hono();
 
@@ -14,7 +14,7 @@ app.onError((error, c) => {
   return c.json({
     ok: false,
     valid: false,
-    message: 'SIGNAL encountered a server error. Check the Devvit server logs for the request details.'
+    message: error instanceof Error ? error.message : 'SIGNAL encountered an unknown server error.'
   }, 500);
 });
 const boardKey = (day: string) => 'signal:v1:board:' + day;
@@ -71,10 +71,9 @@ async function mutatePlayerRun<T>(
   const key = runKey(day, userId);
   for (let attempt = 0; attempt < 8; attempt++) {
     const transaction = await redis.watch(key);
-    // Preserve the transaction client as this when reading the watched player-run key.
-    const transactionGet = transaction.get as unknown as (this: typeof transaction, key: string) => Promise<string | null>;
-    const currentRaw = await transactionGet.call(transaction, key);
-    const current = parsePlayerRun(currentRaw);
+    // Read through the watched transaction before deciding which state to commit.
+    const currentRaw = await transaction.get(key);
+    const current = parsePlayerRun(currentRaw ?? null);
     const plan = update(current);
     if (!plan.write) {
       await transaction.unwatch();
@@ -164,40 +163,101 @@ app.post('/api/inline-post-layout', async (c) => {
 app.get('/api/health', async (c) => {
   const userId = context.userId ?? null;
   const probeKey = 'signal:v1:health:' + Date.now() + ':' + Math.random().toString(36).slice(2);
+  let watchedRead = false;
+  let transactionWrite = false;
+  let rotationState: 'missing' | 'valid' | 'invalid-json' | 'invalid-shape' | 'read-failed' = 'missing';
+  let rotationValueType = 'missing';
 
   try {
-    // Exercise the same WATCH / MULTI / EXEC transaction path used by player-run writes.
+    // Test the exact WATCH -> GET -> MULTI -> SET -> EXEC flow used by submissions.
+    await redis.set(probeKey, 'before');
     const transaction = await redis.watch(probeKey);
-    await transaction.multi();
-    await transaction.set(probeKey, 'ok');
-    const committed = await transaction.exec();
-    if (committed === null) throw new Error('Redis health transaction was not committed.');
+    try {
+      const watchedValue = await transaction.get(probeKey);
+      if (watchedValue !== 'before') {
+        throw new Error('Redis watched read returned ' + String(watchedValue) + ' instead of the expected value.');
+      }
+      watchedRead = true;
+
+      await transaction.multi();
+      await transaction.set(probeKey, 'after');
+      const committed = await transaction.exec();
+      if (committed === null) throw new Error('Redis health transaction was not committed.');
+      transactionWrite = true;
+    } catch (error) {
+      try { await transaction.unwatch(); } catch { /* transaction may already be closed */ }
+      throw error;
+    }
 
     const saved = await redis.get(probeKey);
+    if (saved !== 'after') throw new Error('Redis transaction write did not persist its value.');
+
+    const rawRotation = await redis.get(ROTATION_KEY);
+    rotationValueType = rawRotation === null || rawRotation === undefined ? 'missing' : typeof rawRotation;
+    if (rawRotation === null || rawRotation === undefined || rawRotation === '') {
+      rotationState = 'missing';
+    } else {
+      try {
+        const parsed = JSON.parse(rawRotation) as { version?: unknown; daily?: unknown; usedQuestionIds?: unknown; usedAnswerIds?: unknown };
+        rotationState = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+          && parsed.version === 1
+          && parsed.daily !== null && typeof parsed.daily === 'object' && !Array.isArray(parsed.daily)
+          && parsed.usedQuestionIds !== null && typeof parsed.usedQuestionIds === 'object' && !Array.isArray(parsed.usedQuestionIds)
+          && parsed.usedAnswerIds !== null && typeof parsed.usedAnswerIds === 'object' && !Array.isArray(parsed.usedAnswerIds)
+          ? 'valid'
+          : 'invalid-shape';
+      } catch {
+        rotationState = 'invalid-json';
+      }
+    }
+
+    if (rotationState === 'invalid-json' || rotationState === 'invalid-shape') {
+      throw new Error('The shared daily rotation key is ' + rotationState + '.');
+    }
+
     try { await redis.del(probeKey); } catch (cleanupError) {
       console.error('SIGNAL health probe cleanup failed:', cleanupError);
     }
-    if (saved !== 'ok') throw new Error('Redis health transaction did not persist its probe value.');
 
     return c.json({
       ok: true,
       app: 'SIGNAL',
       server: true,
       redis: true,
+      redisWatchedRead: true,
       redisTransaction: true,
+      rotationState,
+      rotationValueType,
       authenticated: Boolean(userId)
     });
   } catch (error) {
     console.error('SIGNAL backend health check failed:', error);
     try { await redis.del(probeKey); } catch { /* best-effort cleanup */ }
+    if (rotationState === 'missing') {
+      try {
+        const raw = await redis.get(ROTATION_KEY);
+        if (raw !== null && raw !== undefined) {
+          rotationValueType = typeof raw;
+          try { JSON.parse(raw); rotationState = 'valid'; }
+          catch { rotationState = 'invalid-json'; }
+        } else {
+          rotationState = 'read-failed';
+        }
+      } catch {
+        rotationState = 'read-failed';
+      }
+    }
     return c.json({
       ok: false,
       app: 'SIGNAL',
       server: true,
       redis: false,
-      redisTransaction: false,
+      redisWatchedRead: watchedRead,
+      redisTransaction: transactionWrite,
+      rotationState,
+      rotationValueType,
       authenticated: Boolean(userId),
-      message: 'The SIGNAL server is running, but its Redis transaction check failed.'
+      message: error instanceof Error ? error.message : 'Unknown Redis health check error.'
     }, 503);
   }
 });
