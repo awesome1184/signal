@@ -206,7 +206,7 @@ function hydrateSelection(selection: SavedDailySelection): ResolvedDailySelectio
 }
 
 /**
- * Returns one installation-wide daily selection. WATCH/MULTI/EXEC ensures
+ * Returns one installation-wide daily selection. A Redis SET NX lease ensures
  * only one concurrent request can publish and reserve the day's questions.
  */
 export async function getRotatedDailySelection(dateKey: string): Promise<ResolvedDailySelection> {
