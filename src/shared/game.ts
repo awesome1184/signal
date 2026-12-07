@@ -83,8 +83,8 @@ const QUESTION_BANK: Prompt[] = [
    'space-observatory', 'metro-city', 'woodwind-instrument', 'board-game',
    'frog-species', 'snake-species', 'swallowtail-species', 'wine-grape-variety',
    'bird-species', 'lizard-species', 'freshwater-fish-species', 'animated-tv-series',
-   'video-game-series', 'pasta-shape', 'car-model', 'mammal-species', 'national-capital-city',
-   'academy-award-winning-film', 'nba-player', 'emmy-nominated-series',
+   'video-game-series', 'pasta-shape', 'car-model', 
+   
    'usgs-waterfall', 'geonames-island', 'geonames-cave', 'geonames-dam',
    'grammy-winning-album', 'olympic-medalist', 'ngc-ic-galaxy',
    'tree-species', 'marine-mammal-species', 'nfl-player', 'oscar-acting-nominee'
