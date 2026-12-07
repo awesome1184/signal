@@ -1,11 +1,16 @@
 {
   "$schema": "https://developers.reddit.com/schema/config-file.v1.json",
-  "name": "signal-daily",
+  "name": "signal-the-game",
   "post": {
     "dir": "dist/client",
     "entrypoints": {
-      "default": { "inline": true, "entry": "splash.html" },
-      "game": { "entry": "index.html" }
+      "default": {
+        "inline": true,
+        "entry": "splash.html"
+      },
+      "game": {
+        "entry": "index.html"
+      }
     }
   },
   "server": {
@@ -14,7 +19,9 @@
   },
   "permissions": {
     "redis": true,
-    "reddit": { "enable": true }
+    "reddit": {
+      "enable": true
+    }
   },
   "menu": {
     "items": [
