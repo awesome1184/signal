@@ -1153,7 +1153,7 @@ function App() {
           const diagnosticResponse = await fetch('/api/health');
           const diagnostic = await diagnosticResponse.json().catch(() => ({}));
           backendDetail = diagnosticResponse.ok && diagnostic.ok
-            ? ` Backend check: server online; Redis transaction ${diagnostic.redisTransaction ? 'passed' : 'failed'}; Reddit session ${diagnostic.authenticated ? 'authenticated' : 'not detected'}.`
+            ? ` Backend check: server online; watched Redis read ${diagnostic.redisWatchedRead ? 'passed' : 'failed'}; transaction write ${diagnostic.redisTransaction ? 'passed' : 'failed'}; rotation key ${diagnostic.rotationState ?? 'unknown'} (${diagnostic.rotationValueType ?? 'unknown'}); Reddit session ${diagnostic.authenticated ? 'authenticated' : 'not detected'}.`
             : ` Backend check failed (${diagnosticResponse.status}): ${diagnostic.message || 'health endpoint unavailable'}.`;
         } catch {
           backendDetail = ' Backend health check could not be reached.';
