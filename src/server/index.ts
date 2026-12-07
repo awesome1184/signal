@@ -144,14 +144,14 @@ app.post('/api/inline-post-layout', async (c) => {
   try {
     const post = await reddit.getPostById(postId);
     const currentStyles = await post.getCustomPostStyles();
-    if (currentStyles.height !== 'REGULAR') {
+    if (currentStyles.height !== 'TALL') {
       await post.setCustomPostStyles({
-        height: 'REGULAR',
+        height: 'TALL',
         backgroundColorDark: '#06131CFF',
         backgroundColor: '#06131CFF'
       });
     }
-    return c.json({ ok: true, height: 'REGULAR' });
+    return c.json({ ok: true, height: 'TALL' });
   } catch (error) {
     console.error('[SIGNAL] Could not update inline post height:', error);
     return c.json({ ok: false, message: 'Could not update this post layout.' }, 500);
@@ -708,7 +708,7 @@ app.post('/internal/menu/create-post', async (c) => {
     const post = await reddit.submitCustomPost({
       title: 'SIGNAL // Find the signal in the noise',
       styles: {
-        height: 'REGULAR',
+        height: 'TALL',
         backgroundColorDark: '#06131CFF',
         backgroundColor: '#06131CFF'
       }
