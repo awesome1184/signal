@@ -7,6 +7,15 @@ import { parsePlayerRun, type PlayerRun } from '../shared/playerRun';
 import { getRotatedDailySelection } from './contentRotation';
 
 const app = new Hono();
+
+app.onError((error, c) => {
+  console.error(`[SIGNAL] ${c.req.method} ${c.req.path} failed:`, error);
+  return c.json({
+    ok: false,
+    valid: false,
+    message: 'SIGNAL encountered a server error. Check the Devvit server logs for the request details.'
+  }, 500);
+});
 const boardKey = (day: string) => 'signal:v1:board:' + day;
 const resultsKey = (day: string) => 'signal:v1:results:' + day;
 const namesKey = (day: string) => 'signal:v1:names:' + day;
@@ -128,7 +137,46 @@ async function storeCompletedResult(day: string, userId: string, username: strin
   return savedResult;
 }
 
-app.get('/api/health', (c) => c.json({ ok: true, app: 'SIGNAL' }));
+app.get('/api/health', async (c) => {
+  const userId = context.userId ?? null;
+  const probeKey = 'signal:v1:health:' + Date.now() + ':' + Math.random().toString(36).slice(2);
+
+  try {
+    // Exercise the same WATCH / MULTI / EXEC transaction path used by player-run writes.
+    const transaction = await redis.watch(probeKey);
+    await transaction.multi();
+    await transaction.set(probeKey, 'ok');
+    const committed = await transaction.exec();
+    if (committed === null) throw new Error('Redis health transaction was not committed.');
+
+    const saved = await redis.get(probeKey);
+    try { await redis.del(probeKey); } catch (cleanupError) {
+      console.error('SIGNAL health probe cleanup failed:', cleanupError);
+    }
+    if (saved !== 'ok') throw new Error('Redis health transaction did not persist its probe value.');
+
+    return c.json({
+      ok: true,
+      app: 'SIGNAL',
+      server: true,
+      redis: true,
+      redisTransaction: true,
+      authenticated: Boolean(userId)
+    });
+  } catch (error) {
+    console.error('SIGNAL backend health check failed:', error);
+    try { await redis.del(probeKey); } catch { /* best-effort cleanup */ }
+    return c.json({
+      ok: false,
+      app: 'SIGNAL',
+      server: true,
+      redis: false,
+      redisTransaction: false,
+      authenticated: Boolean(userId),
+      message: 'The SIGNAL server is running, but its Redis transaction check failed.'
+    }, 503);
+  }
+});
 
 app.get('/api/bootstrap', async (c) => {
   const day = getNewYorkDateKey();
