@@ -1,5 +1,5 @@
 import { redis } from '@devvit/web/server';
-import { getPromptById, getQuestionBank, type DailyPromptSelection, type Prompt } from '../shared/game';
+import { getDailyQuestionBank, getPromptById, type DailyPromptSelection, type Prompt } from '../shared/game';
 import { getAnswerEntries, type AnswerEntry } from '../shared/answerBank';
 
 type SavedDailySelection = {
@@ -24,7 +24,7 @@ export type ResolvedDailySelection = {
   selections: DailyPromptSelection[];
 };
 
-const ROTATION_KEY = 'signal:v1:content-rotation';
+export const ROTATION_KEY = 'signal:v1:content-rotation';
 const APPROVED_ANSWER_KEY = 'signal:v1:approved-answer-aliases';
 const DAILY_PROMPT_COUNT = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -33,18 +33,25 @@ function emptyState(): RotationState {
   return { version: 1, usedQuestionIds: {}, usedAnswerIds: {}, daily: {} };
 }
 
-function parseState(raw: string | null): RotationState {
-  if (!raw) return emptyState();
+function parseState(raw: string | null | undefined): RotationState {
+  if (raw === null || raw === undefined || raw === '') return emptyState();
   try {
     const value = JSON.parse(raw) as Partial<RotationState>;
+    const isRecord = (candidate: unknown): candidate is Record<string, string> =>
+      candidate !== null && typeof candidate === 'object' && !Array.isArray(candidate);
     return {
       version: 1,
-      usedQuestionIds: value.usedQuestionIds && typeof value.usedQuestionIds === 'object' ? value.usedQuestionIds : {},
-      usedAnswerIds: value.usedAnswerIds && typeof value.usedAnswerIds === 'object' ? value.usedAnswerIds : {},
-      daily: value.daily && typeof value.daily === 'object' ? value.daily : {}
+      usedQuestionIds: isRecord(value.usedQuestionIds) ? value.usedQuestionIds : {},
+      usedAnswerIds: isRecord(value.usedAnswerIds) ? value.usedAnswerIds : {},
+      daily: isRecord(value.daily) ? value.daily as Record<string, SavedDailySelection> : {}
     };
-  } catch {
-    console.error('SIGNAL content rotation state was unreadable; starting a fresh rotation state.');
+  } catch (error) {
+    console.error('[SIGNAL] Content rotation state is not valid JSON; replacing it with a fresh state.', {
+      rawType: typeof raw,
+      rawLength: raw.length,
+      rawPrefix: raw.slice(0, 72),
+      error: error instanceof Error ? error.message : String(error)
+    });
     return emptyState();
   }
 }
@@ -82,9 +89,13 @@ function pruneHistory(state: RotationState, today: string): void {
 
 function chooseDailySelection(state: RotationState, dateKey: string, answerEntries: AnswerEntry[]): SavedDailySelection {
   // Phase-A question commits stay inactive until Phase-B adds at least one approved answer.
-  const answerableQuestionIds = new Set(answerEntries.map((answer) => answer.promptId));
+  const eligibleQuestions = getDailyQuestionBank();
+  const eligibleQuestionIds = new Set(eligibleQuestions.map((question) => question.id));
+  const answerableQuestionIds = new Set(
+    answerEntries.filter((answer) => eligibleQuestionIds.has(answer.promptId)).map((answer) => answer.promptId)
+  );
   const unusedQuestions = shuffle(
-    getQuestionBank().filter((question) => answerableQuestionIds.has(question.id) && !state.usedQuestionIds[question.id])
+    eligibleQuestions.filter((question) => answerableQuestionIds.has(question.id) && !state.usedQuestionIds[question.id])
   );
   const selectedQuestions = unusedQuestions.slice(0, DAILY_PROMPT_COUNT);
   const prompts: DailyPromptSelection[] = selectedQuestions.map((question) => ({
@@ -99,7 +110,7 @@ function chooseDailySelection(state: RotationState, dateKey: string, answerEntri
 
   const remainingSlots = DAILY_PROMPT_COUNT - prompts.length;
   if (remainingSlots > 0) {
-    const allAnswers = answerEntries.filter((answer) => Boolean(getPromptById(answer.promptId)));
+    const allAnswers = answerEntries.filter((answer) => eligibleQuestionIds.has(answer.promptId) && Boolean(getPromptById(answer.promptId)));
     const recentAnswerIds = new Set(
       Object.entries(state.usedAnswerIds)
         .filter(([, usedOn]) => {
@@ -202,11 +213,10 @@ export async function getRotatedDailySelection(dateKey: string): Promise<Resolve
 
   for (let attempt = 0; attempt < 8; attempt++) {
     const transaction = await redis.watch(ROTATION_KEY);
-    // Preserve the transaction client as this; calling the extracted method detached
-    // can yield an invalid value instead of the watched Redis string.
-    const transactionGet = transaction.get as unknown as (this: typeof transaction, key: string) => Promise<string | null>;
-    const raw = await transactionGet.call(transaction, ROTATION_KEY);
-    const state = parseState(raw);
+    // Use the transaction API in the documented form: read while the key is watched,
+    // then commit the selection only if the watched value has not changed.
+    const raw = await transaction.get(ROTATION_KEY);
+    const state = parseState(raw ?? null);
     const existing = state.daily[dateKey];
 
     if (existing && Array.isArray(existing.prompts) && existing.prompts.length === DAILY_PROMPT_COUNT) {
