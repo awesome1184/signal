@@ -22,7 +22,7 @@ export const QUESTION_SUBMISSIONS_BATCH_2: Prompt[] = [
   {
     id: 'solar-system-moon',
     channel: 'PLANETARY ATLAS',
-    prompt: 'Name a moon in our Solar System other than Earth's Moon.',
+    prompt: "Name a moon in our Solar System other than Earth’s Moon.",
     context: 'The answer must be an officially named natural satellite of one of the eight planets or an officially recognized dwarf planet. Include small ring moons and distant irregular satellites. Do not count moons of asteroids or trans-Neptunian objects that are not recognized as dwarf planets, or an unnamed provisional designation.',
     hint: 'The outer planets have hundreds of small and irregular moons.'
   },
