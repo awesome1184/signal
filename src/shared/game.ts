@@ -69,11 +69,43 @@ const QUESTION_BANK: Prompt[] = [
   ...QUESTION_SUBMISSIONS_DAILY_2026_11_18,
   ...QUESTION_SUBMISSIONS_DAILY_2026_11_19
 ];
+// Only prompts with an obvious, widely accessible starting answer enter the public daily rotation.
+ // The complete archive remains available for historical selections and catalog review.
+ const DAILY_QUESTION_IDS = [
+   'night-bird', 'blue-mineral', 'echo-place', 'string-instrument', 'winter-constellation',
+   'radio-receiver', 'night-wait', 'natural-glow', 'faint-sound', 'distant-view',
+   'many-sides', 'lighthouse-place', 'rotating-blades', 'signal-distortion',
+   'shelled-animal', 'old-machine', 'navigation-tool', 'lens-object', 'ring-forming', 'weather-event',
+   'french-official-country', 'animal-logo-brand', 'uniformed-occupation', 'time-travel-film',
+   'video-game-company', 'programming-language', 'culinary-spice-plant', 'international-river',
+   'holocene-volcano', 'solar-system-moon', 'unesco-world-heritage', 'shark-species',
+   'akc-dog-breed', 'nobel-physics-laureate', 'dinosaur-genus', 'mars-exploration-mission',
+   'space-observatory', 'metro-city', 'woodwind-instrument', 'board-game',
+   'frog-species', 'snake-species', 'swallowtail-species', 'wine-grape-variety',
+   'bird-species', 'lizard-species', 'freshwater-fish-species', 'animated-tv-series',
+   'video-game-series', 'pasta-shape', 'car-model', 'mammal-species', 'national-capital-city',
+   'academy-award-winning-film', 'nba-player', 'emmy-nominated-series',
+   'usgs-waterfall', 'geonames-island', 'geonames-cave', 'geonames-dam',
+   'grammy-winning-album', 'olympic-medalist', 'ngc-ic-galaxy',
+   'tree-species', 'marine-mammal-species', 'nfl-player', 'oscar-acting-nominee'
+ ] as const;
+ const DAILY_QUESTION_ID_SET = new Set<string>(DAILY_QUESTION_IDS);
+ const missingDailyQuestionIds = DAILY_QUESTION_IDS.filter((id) => !QUESTION_BANK.some((prompt) => prompt.id === id));
+ if (missingDailyQuestionIds.length) {
+   throw new Error('SIGNAL daily question policy references missing IDs: ' + missingDailyQuestionIds.join(', '));
+ }
+ const DAILY_QUESTION_BANK = QUESTION_BANK.filter((prompt) => DAILY_QUESTION_ID_SET.has(prompt.id));
+ 
 const QUESTION_BY_ID = new Map(QUESTION_BANK.map((prompt) => [prompt.id, prompt]));
 
 /** All approved questions available to the server-side daily rotation. */
 export function getQuestionBank(): Prompt[] {
   return [...QUESTION_BANK];
+}
+
+/** General-audience questions eligible for future shared daily rotations. */
+export function getDailyQuestionBank(): Prompt[] {
+  return [...DAILY_QUESTION_BANK];
 }
 
 /** Resolve a stable question ID without rebuilding and scanning the full bank. */
