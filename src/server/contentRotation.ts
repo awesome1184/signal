@@ -211,9 +211,14 @@ export async function getRotatedDailySelection(dateKey: string): Promise<Resolve
 
   for (let attempt = 0; attempt < 8; attempt++) {
     const transaction = await redis.watch(ROTATION_KEY);
-    // Use the transaction API in the documented form: read while the key is watched,
-    // then commit the selection only if the watched value has not changed.
-    const raw = await transaction.get(ROTATION_KEY);
+    // Devvit 0.15.6 documents this as returning the watched string value, but its
+    // generated TxClientLike declaration incorrectly types get() as TxClientLike.
+    // Preserve the transaction receiver and narrow that SDK typing at this boundary.
+    const transactionGet = transaction.get as unknown as (
+      this: typeof transaction,
+      key: string
+    ) => Promise<string | null | undefined>;
+    const raw = await transactionGet.call(transaction, ROTATION_KEY);
     const state = parseState(raw ?? null);
     const existing = state.daily[dateKey];
 
