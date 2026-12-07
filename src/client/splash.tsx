@@ -1,5 +1,5 @@
 import './splash.css';
-import React from 'react';
+import React, { useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { requestExpandedMode } from '@devvit/web/client';
 import { SignalIcon } from './splash-ui';
@@ -48,6 +48,14 @@ function ReceiverScope() {
 }
 
 function Splash() {
+  useEffect(() => {
+    // Update the current Reddit post's stored style as well as its app version.
+    // The API only targets context.postId for this post; it never accepts an arbitrary ID.
+    void fetch('/api/inline-post-layout', { method: 'POST' }).catch((error) => {
+      console.warn('[SIGNAL] Could not update inline post height:', error);
+    });
+  }, []);
+
   return (
     <main className="splash-screen">
       <div className="splash-atmosphere" aria-hidden="true">
