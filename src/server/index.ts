@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { EntrypointHeight } from '@devvit/reddit';
 import { serve } from '@hono/node-server';
 import { createServer, getServerPort, context, redis, reddit } from '@devvit/web/server';
 import { getNewYorkDateKey, getPromptById, MAX_SCORE, ROUND_SECONDS } from '../shared/game';
@@ -146,14 +147,14 @@ app.post('/api/inline-post-layout', async (c) => {
   try {
     const post = await reddit.getPostById(postId);
     const currentStyles = await post.getCustomPostStyles();
-    if (currentStyles.height !== 'TALL') {
+    if (currentStyles.height !== EntrypointHeight.TALL) {
       await post.setCustomPostStyles({
-        height: 'TALL',
+        height: EntrypointHeight.TALL,
         backgroundColorDark: '#06131CFF',
         backgroundColor: '#06131CFF'
       });
     }
-    return c.json({ ok: true, height: 'TALL' });
+    return c.json({ ok: true, height: EntrypointHeight.TALL });
   } catch (error) {
     console.error('[SIGNAL] Could not update inline post height:', error);
     return c.json({ ok: false, message: 'Could not update this post layout.' }, 500);
@@ -710,7 +711,7 @@ app.post('/internal/menu/create-post', async (c) => {
     const post = await reddit.submitCustomPost({
       title: 'SIGNAL // Find the signal in the noise',
       styles: {
-        height: 'TALL',
+        height: EntrypointHeight.TALL,
         backgroundColorDark: '#06131CFF',
         backgroundColor: '#06131CFF'
       }
