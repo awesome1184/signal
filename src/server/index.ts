@@ -137,6 +137,27 @@ async function storeCompletedResult(day: string, userId: string, username: strin
   return savedResult;
 }
 
+app.post('/api/inline-post-layout', async (c) => {
+  const postId = context.postId;
+  if (!postId) return c.json({ ok: false, message: 'This request is not attached to a Reddit post.' }, 400);
+
+  try {
+    const post = await reddit.getPostById(postId);
+    const currentStyles = await post.getCustomPostStyles();
+    if (currentStyles.height !== 'REGULAR') {
+      await post.setCustomPostStyles({
+        height: 'REGULAR',
+        backgroundColorDark: '#06131CFF',
+        backgroundColor: '#06131CFF'
+      });
+    }
+    return c.json({ ok: true, height: 'REGULAR' });
+  } catch (error) {
+    console.error('[SIGNAL] Could not update inline post height:', error);
+    return c.json({ ok: false, message: 'Could not update this post layout.' }, 500);
+  }
+});
+
 app.get('/api/health', async (c) => {
   const userId = context.userId ?? null;
   const probeKey = 'signal:v1:health:' + Date.now() + ':' + Math.random().toString(36).slice(2);
@@ -684,7 +705,14 @@ app.post('/api/complete', (c) => c.json({
 
 app.post('/internal/menu/create-post', async (c) => {
   try {
-    const post = await reddit.submitCustomPost({ title: 'SIGNAL // Find the signal in the noise' });
+    const post = await reddit.submitCustomPost({
+      title: 'SIGNAL // Find the signal in the noise',
+      styles: {
+        height: 'REGULAR',
+        backgroundColorDark: '#06131CFF',
+        backgroundColor: '#06131CFF'
+      }
+    });
     return c.json({
       navigateTo: 'https://reddit.com/r/' + context.subredditName + '/comments/' + post.id
     });
