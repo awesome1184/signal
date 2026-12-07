@@ -65,61 +65,6 @@ function buildReceiverPaths(seed: number, score: number): ReceiverPaths {
 }
 type ReceiverStyle = 'classic' | 'phosphor' | 'amber' | 'blueprint' | 'vector';
 
-const WAVE_STYLE_OPTIONS: Array<{ id: ReceiverStyle; label: string; description: string }> = [
-  { id: 'classic', label: 'SERVO', description: 'Mechanical acquisition jaws' },
-  { id: 'phosphor', label: 'SCOPE', description: 'Oscilloscope trace and measurement gate' },
-  { id: 'amber', label: 'CANCEL', description: 'Interference shutters clear the carrier' },
-  { id: 'blueprint', label: 'TUNER', description: 'Frequency ruler and centering needle' },
-  { id: 'vector', label: 'PHASE', description: 'Rotating phase references synchronize' }
-];
-
-function loadReceiverStyle(): ReceiverStyle {
-  try {
-    const saved = localStorage.getItem('signal:wave-style');
-    return WAVE_STYLE_OPTIONS.some((option) => option.id === saved) ? saved as ReceiverStyle : 'classic';
-  } catch {
-    return 'classic';
-  }
-}
-
-function WaveStylePicker({
-  value,
-  onChange
-}: {
-  value: ReceiverStyle;
-  onChange: (style: ReceiverStyle) => void;
-}) {
-  return (
-    <div className="wave-style-picker">
-      <span className="wave-style-heading">RECEIVER MOTION</span>
-      <div className="wave-style-options" role="group" aria-label="Choose receiver animation">
-        {WAVE_STYLE_OPTIONS.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            className={'wave-style-option ' + (value === option.id ? 'selected' : '')}
-            data-wave-style={option.id}
-            aria-label={option.description}
-            aria-pressed={value === option.id}
-            title={option.description}
-            onClick={() => onChange(option.id)}
-          >
-            <svg viewBox="0 0 54 18" aria-hidden="true">
-              {option.id === 'classic' && <path d="M3 3H14V6H40V3H51 M3 15H14V12H40V15H51 M14 3V15 M40 3V15" />}
-              {option.id === 'phosphor' && <path d="M1 9H7L10 3L14 15L18 4L22 14L26 5L30 13L34 6L38 9H53 M27 1V17" />}
-              {option.id === 'amber' && <path d="M4 2V16 M10 5V13 M16 3V15 M22 7V11 M28 1V17 M34 5V13 M40 3V15 M46 2V16 M2 9H52" />}
-              {option.id === 'blueprint' && <path d="M2 13H52 M5 8V16 M11 10V16 M17 8V16 M23 10V16 M29 8V16 M35 10V16 M41 8V16 M47 10V16 M27 2V13" />}
-              {option.id === 'vector' && <path d="M27 9L27 1 M27 9L35 9 M27 9L27 17 M27 9L19 9 M27 2A7 7 0 1 1 26.9 2 M3 9H10L13 6L16 12L19 9" />}
-            </svg>
-            <small>{option.label}</small>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-
 function ReceiverModeOverlay({ mode }: { mode: ReceiverStyle }) {
   if (mode === 'classic') return <div className="receiver-mode receiver-mode-servo" aria-hidden="true">
     <i className="servo-track track-top" /><i className="servo-track track-bottom" />
@@ -742,7 +687,7 @@ function App() {
   const [serverReady, setServerReady] = useState(false);
   const [bootstrapping, setBootstrapping] = useState(!DEMO_MODE);
   const [copied, setCopied] = useState(false);
-  const [waveStyle, setWaveStyle] = useState<ReceiverStyle>(() => loadReceiverStyle());
+  const waveStyle: ReceiverStyle = 'classic';
   const [soundEnabled, setSoundEnabled] = useState(() => {
     let enabled = true;
     try { enabled = localStorage.getItem('signal:sound') !== 'off'; } catch { /* sound preference is optional */ }
@@ -889,10 +834,6 @@ function App() {
       suspendSignalAudio();
     };
   }, []);
-
-  useEffect(() => {
-    try { localStorage.setItem('signal:wave-style', waveStyle); } catch { /* display preference is optional */ }
-  }, [waveStyle]);
 
   useEffect(() => {
     try { localStorage.setItem('signal:run:v2:' + dayKey, JSON.stringify(game)); } catch { /* local storage is optional */ }
@@ -1205,8 +1146,21 @@ function App() {
       }
       setAnswer(''); setMessage('');
     } catch (error) {
+      console.error('[SIGNAL] Answer submission failed:', error);
+      let backendDetail = '';
+      if (!DEMO_MODE) {
+        try {
+          const diagnosticResponse = await fetch('/api/health');
+          const diagnostic = await diagnosticResponse.json().catch(() => ({}));
+          backendDetail = diagnosticResponse.ok && diagnostic.ok
+            ? ` Backend check: server online; Redis transaction ${diagnostic.redisTransaction ? 'passed' : 'failed'}; Reddit session ${diagnostic.authenticated ? 'authenticated' : 'not detected'}.`
+            : ` Backend check failed (${diagnosticResponse.status}): ${diagnostic.message || 'health endpoint unavailable'}.`;
+        } catch {
+          backendDetail = ' Backend health check could not be reached.';
+        }
+      }
       await animateFailure('RECEIVER OFFLINE // TRY AGAIN');
-      setMessage(error instanceof Error ? error.message : 'Could not reach the signal receiver. Check the connection and try again.');
+      setMessage((error instanceof Error ? error.message : 'Could not reach the signal receiver. Check the connection and try again.') + backendDetail);
     } finally { setIsTuning(false); submittingRef.current = false; }
   };
 
@@ -1405,11 +1359,6 @@ function App() {
                 <div key={prompt.id} className={'progress-cell ' + (index < completedPrompts ? 'done' : index === game.index && game.phase !== 'complete' ? 'active' : '')}><span>{String(index + 1).padStart(2, '0')}</span></div>
               ))}
             </div>
-
-            <details className="receiver-settings">
-              <summary><span>RECEIVER SETTINGS</span><span className="hint-mark" aria-hidden="true">+</span></summary>
-              <WaveStylePicker value={waveStyle} onChange={setWaveStyle} />
-            </details>
 
             {game.phase === 'ready' && (
               <div className="ready-view">
