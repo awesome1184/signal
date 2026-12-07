@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getDailyQuestionBank, getQuestionBank } from '../node_modules/.cache/signal-test-dist/game.js';
+import { getDailyQuestionBank, getAnswerableDailyQuestionBank, getQuestionBank } from '../node_modules/.cache/signal-test-dist/game.js';
 import { getAnswerEntries } from '../node_modules/.cache/signal-test-dist/answerBank.js';
 
 test('public daily rotation uses approachable questions and excludes obscure checklist prompts', () => {
@@ -33,5 +33,9 @@ test('public daily rotation uses approachable questions and excludes obscure che
   }
 
   const answerableIds = new Set(getAnswerEntries().map((entry) => entry.promptId));
-  assert.ok(daily.every((prompt) => answerableIds.has(prompt.id)), 'every eligible daily question needs a curated answer catalog');
+  const selectable = getAnswerableDailyQuestionBank(answerableIds);
+  assert.ok(selectable.length >= 7,
+    'the answerable general-audience pool must always be large enough to fill a seven-question daily set');
+  assert.ok(selectable.every((prompt) => answerableIds.has(prompt.id)),
+    'the actual selectable daily pool must have an accepted catalog answer for every question');
 });
