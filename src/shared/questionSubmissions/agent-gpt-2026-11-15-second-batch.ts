@@ -15,21 +15,21 @@ export const QUESTION_SUBMISSIONS_BATCH_2: Prompt[] = [
   {
     id: 'holocene-volcano',
     channel: 'VOLCANO ATLAS',
-    prompt: 'Name a volcano listed in the Smithsonian Global Volcanism Program Holocene Volcano List.',
+    prompt: 'Name a volcano.',
     context: 'The answer must be a named volcanic feature in the Smithsonian Global Volcanism Program Holocene list. This includes volcanoes with observed, dated, credible, or otherwise recorded Holocene evidence; it does not require a currently erupting volcano. Use the catalogue name or an unambiguous recognized alias.',
     hint: 'Familiar examples include Mount Fuji, Mount Etna, Kilauea, and Mount Vesuvius.'
   },
   {
     id: 'solar-system-moon',
     channel: 'PLANETARY ATLAS',
-    prompt: 'Name a named moon orbiting a planet or dwarf planet in our Solar System.',
+    prompt: 'Name a moon in our Solar System other than Earth's Moon.',
     context: 'The answer must be an officially named natural satellite of one of the eight planets or an officially recognized dwarf planet. Include small ring moons and distant irregular satellites. Do not count moons of asteroids or trans-Neptunian objects that are not recognized as dwarf planets, or an unnamed provisional designation.',
     hint: 'The outer planets have hundreds of small and irregular moons.'
   },
   {
     id: 'unesco-world-heritage',
     channel: 'WORLD HERITAGE',
-    prompt: 'Name a property on the UNESCO World Heritage List.',
+    prompt: 'Name a UNESCO World Heritage Site.',
     context: 'The answer must be a property currently inscribed on UNESCO’s World Heritage List. Cultural, natural, and mixed properties count, including transboundary properties. Use the official property name or a clearly recognized short form; tentative-list sites and delisted properties do not count.',
     hint: 'The list includes natural landscapes, archaeological sites, cities, buildings, and cultural routes.'
   },
@@ -50,49 +50,49 @@ export const QUESTION_SUBMISSIONS_BATCH_2: Prompt[] = [
   {
     id: 'shark-species',
     channel: 'MARINE BIOLOGY',
-    prompt: 'Name a living shark species.',
+    prompt: 'Name a kind of shark.',
     context: 'The answer must be an extant member of the shark group (selachimorphs), identified by a recognized common or scientific species name. Rays, skates, chimaeras, extinct fossil species, and vague answers such as “reef shark” without a recognized species are not accepted.',
     hint: 'Sharks range from tiny deep-sea species to the largest fish in the ocean.'
   },
   {
     id: 'akc-dog-breed',
     channel: 'CANINE REGISTER',
-    prompt: 'Name a dog breed recognized by the American Kennel Club.',
+    prompt: 'Name a dog breed.',
     context: 'The answer must be one of the dog breeds currently recognized by the American Kennel Club (AKC). Use the AKC’s official breed name or a widely accepted spelling variant. Unrecognized varieties, designer crosses, and mixed breeds do not count.',
     hint: 'The AKC registry includes breeds from every group, including hounds, terriers, and working dogs.'
   },
   {
     id: 'nobel-physics-laureate',
     channel: 'SCIENCE HONORS',
-    prompt: 'Name an individual who has received the Nobel Prize in Physics.',
+    prompt: 'Name a Nobel Prize winner in Physics.',
     context: 'The answer must be a person who has been officially named as a Nobel Prize in Physics laureate. A person who won only another Nobel category, an institution, or someone merely nominated for the prize does not qualify. A laureate who won more than once is still one answer.',
     hint: 'The laureates include experimentalists, theorists, astronomers, and inventors.'
   },
   {
     id: 'dinosaur-genus',
     channel: 'PALEONTOLOGY',
-    prompt: 'Name a genus of non-avian dinosaur.',
+    prompt: 'Name a dinosaur.',
     context: 'The answer must be a genus-level name for a non-avian dinosaur, using an accepted taxonomic name. Do not submit an individual species epithet by itself, a common group such as “raptor,” a pterosaur, a marine reptile, or a modern bird. Synonyms and dubious names are excluded where identified by the reference database.',
     hint: 'Look beyond the famous giants to smaller, newly described, and fragmentary genera.'
   },
   {
     id: 'mars-exploration-mission',
     channel: 'MARS EXPLORATION',
-    prompt: 'Name a spacecraft mission sent to investigate Mars or one of its moons.',
+    prompt: 'Name a mission sent to explore Mars.',
     context: 'The answer must be a real space mission launched with the objective of investigating Mars or its moons, including flybys, orbiters, landers, rovers, and sample-return efforts. Successful and unsuccessful launch attempts count if they were genuine Mars missions; proposals that never launched do not.',
     hint: 'Missions have been sent by the United States, Soviet Union, Russia, Europe, India, China, Japan, and the United Arab Emirates.'
   },
   {
     id: 'space-observatory',
     channel: 'ORBITAL ASTRONOMY',
-    prompt: 'Name a space-based astronomical telescope or observatory.',
+    prompt: 'Name a space telescope.',
     context: 'The answer must be a spacecraft or observatory placed in space primarily to observe astronomical objects or phenomena beyond Earth’s atmosphere. Optical, infrared, ultraviolet, X-ray, gamma-ray, microwave, and gravitational-wave observatories count. Earth-observation satellites and ground-based telescopes do not.',
     hint: 'Some observatories study visible light, while others detect X-rays, infrared, or gamma rays.'
   },
   {
     id: 'metro-city',
     channel: 'URBAN TRANSIT',
-    prompt: 'Name a city with an operational metro, subway, or underground rapid-transit system.',
+    prompt: 'Name a city with a subway or metro system.',
     context: 'The answer must be a city served by an operating electrified urban rapid-transit rail system classified as a metro, subway, or underground. Use the city or metropolitan system name commonly associated with the network. Planned systems, commuter rail, and street-running tram-only networks do not qualify.',
     hint: 'Metro networks operate in cities on every inhabited continent except Antarctica.'
   },
