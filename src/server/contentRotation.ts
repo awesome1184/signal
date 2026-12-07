@@ -202,7 +202,10 @@ export async function getRotatedDailySelection(dateKey: string): Promise<Resolve
 
   for (let attempt = 0; attempt < 8; attempt++) {
     const transaction = await redis.watch(ROTATION_KEY);
-    const raw = await (transaction.get as unknown as (key: string) => Promise<string | null>)(ROTATION_KEY);
+    // Preserve the transaction client as this; calling the extracted method detached
+    // can yield an invalid value instead of the watched Redis string.
+    const transactionGet = transaction.get as unknown as (this: typeof transaction, key: string) => Promise<string | null>;
+    const raw = await transactionGet.call(transaction, ROTATION_KEY);
     const state = parseState(raw);
     const existing = state.daily[dateKey];
 
