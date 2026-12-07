@@ -6,6 +6,7 @@ import { getNewYorkDateKey, getPromptById, MAX_SCORE, ROUND_SECONDS } from '../s
 import { evaluateAnswer, normalizeAnswer } from '../shared/answerBank';
 import { parsePlayerRun, type PlayerRun } from '../shared/playerRun';
 import { getRotatedDailySelection, ROTATION_KEY } from './contentRotation';
+import { withRedisLock } from './redisLock';
 
 const app = new Hono();
 
@@ -69,31 +70,22 @@ async function mutatePlayerRun<T>(
   update: (current: PlayerRun | null) => MutationPlan<T>
 ): Promise<{ run: PlayerRun | null; value: T }> {
   const key = runKey(day, userId);
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const transaction = await redis.watch(key);
-    // Devvit 0.15.6's generated TxClientLike declaration incorrectly types get().
-    // The documented runtime result is the stored string; keep the transaction receiver.
-    const transactionGet = transaction.get as unknown as (
-      this: typeof transaction,
-      key: string
-    ) => Promise<string | null | undefined>;
-    const currentRaw = await transactionGet.call(transaction, key);
+  const lockKey = 'signal:v1:run-lock:' + day + ':' + userId;
+
+  return withRedisLock(redis, lockKey, async () => {
+    const currentRaw = await redis.get(key);
     const current = parsePlayerRun(currentRaw ?? null);
     const plan = update(current);
+
     if (!plan.write) {
-      await transaction.unwatch();
       return { run: current, value: plan.value };
     }
-    await transaction.multi();
-    await transaction.set(key, JSON.stringify(plan.run));
-    const committed = await transaction.exec();
-    if (committed !== null) {
-      await redis.expire(key, RUN_RETENTION_SECONDS);
-      return { run: plan.run, value: plan.value };
-    }
-    await new Promise((resolve) => setTimeout(resolve, 15 * (attempt + 1)));
-  }
-  throw new Error('The daily run changed too many times. Please retry.');
+
+    await redis.set(key, JSON.stringify(plan.run), {
+      expiration: new Date(Date.now() + RUN_RETENTION_SECONDS * 1000)
+    });
+    return { run: plan.run, value: plan.value };
+  });
 }
 
 async function playerRank(day: string, userId: string): Promise<number | null> {
@@ -168,46 +160,52 @@ app.post('/api/inline-post-layout', async (c) => {
 app.get('/api/health', async (c) => {
   const userId = context.userId ?? null;
   const probeKey = 'signal:v1:health:' + Date.now() + ':' + Math.random().toString(36).slice(2);
-  let watchedRead = false;
-  let transactionWrite = false;
+  const lockKey = probeKey + ':lock';
+  const token = 'health-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+  let redisRead = false;
+  let redisWrite = false;
+  let redisLock = false;
   let rotationState: 'missing' | 'valid' | 'invalid-json' | 'invalid-shape' | 'read-failed' = 'missing';
   let rotationValueType = 'missing';
 
   try {
-    // Test the exact WATCH -> GET -> MULTI -> SET -> EXEC flow used by submissions.
-    await redis.set(probeKey, 'before');
-    const transaction = await redis.watch(probeKey);
-    try {
-      const transactionGet = transaction.get as unknown as (
-        this: typeof transaction,
-        key: string
-      ) => Promise<string | null | undefined>;
-      const watchedValue = await transactionGet.call(transaction, probeKey);
-      if (watchedValue !== 'before') {
-        throw new Error('Redis watched read returned ' + String(watchedValue) + ' instead of the expected value.');
-      }
-      watchedRead = true;
-
-      await transaction.multi();
-      await transaction.set(probeKey, 'after');
-      const committed = await transaction.exec();
-      if (committed === null) throw new Error('Redis health transaction was not committed.');
-      transactionWrite = true;
-    } catch (error) {
-      try { await transaction.unwatch(); } catch { /* transaction may already be closed */ }
-      throw error;
-    }
+    await redis.set(probeKey, 'before', {
+      expiration: new Date(Date.now() + 60_000)
+    });
+    redisWrite = true;
 
     const saved = await redis.get(probeKey);
-    if (saved !== 'after') throw new Error('Redis transaction write did not persist its value.');
+    if (saved !== 'before') throw new Error('Redis read-back did not return the value just written.');
+    redisRead = true;
+
+    const acquired = await redis.set(lockKey, token, {
+      nx: true,
+      expiration: new Date(Date.now() + 60_000)
+    });
+    if (acquired !== 'OK') throw new Error('Redis SET NX did not acquire an empty lock key.');
+
+    const duplicate = await redis.set(lockKey, 'second-owner', {
+      nx: true,
+      expiration: new Date(Date.now() + 60_000)
+    });
+    if (duplicate === 'OK') throw new Error('Redis SET NX allowed a second lock owner.');
+
+    if ((await redis.get(lockKey)) !== token) {
+      throw new Error('Redis lock did not preserve its owner token.');
+    }
+    redisLock = true;
 
     const rawRotation = await redis.get(ROTATION_KEY);
     rotationValueType = rawRotation === null || rawRotation === undefined ? 'missing' : typeof rawRotation;
     if (rawRotation === null || rawRotation === undefined || rawRotation === '') {
       rotationState = 'missing';
+    } else if (typeof rawRotation !== 'string') {
+      rotationState = 'invalid-shape';
     } else {
       try {
-        const parsed = JSON.parse(rawRotation) as { version?: unknown; daily?: unknown; usedQuestionIds?: unknown; usedAnswerIds?: unknown };
+        const parsed = JSON.parse(rawRotation) as {
+          version?: unknown; daily?: unknown; usedQuestionIds?: unknown; usedAnswerIds?: unknown
+        };
         rotationState = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
           && parsed.version === 1
           && parsed.daily !== null && typeof parsed.daily === 'object' && !Array.isArray(parsed.daily)
@@ -224,8 +222,8 @@ app.get('/api/health', async (c) => {
       throw new Error('The shared daily rotation key is ' + rotationState + '.');
     }
 
-    try { await redis.del(probeKey); } catch (cleanupError) {
-      console.error('SIGNAL health probe cleanup failed:', cleanupError);
+    try { await redis.del(probeKey, lockKey); } catch (cleanupError) {
+      console.error('[SIGNAL] Health probe cleanup failed:', cleanupError);
     }
 
     return c.json({
@@ -233,36 +231,41 @@ app.get('/api/health', async (c) => {
       app: 'SIGNAL',
       server: true,
       redis: true,
-      redisWatchedRead: true,
-      redisTransaction: true,
+      redisRead,
+      redisWrite,
+      redisLock,
       rotationState,
       rotationValueType,
       authenticated: Boolean(userId)
     });
   } catch (error) {
-    console.error('SIGNAL backend health check failed:', error);
-    try { await redis.del(probeKey); } catch { /* best-effort cleanup */ }
+    console.error('[SIGNAL] Backend health check failed:', error);
+    try { await redis.del(probeKey, lockKey); } catch { /* best-effort cleanup */ }
+
     if (rotationState === 'missing') {
       try {
         const raw = await redis.get(ROTATION_KEY);
-        if (raw !== null && raw !== undefined) {
+        if (typeof raw === 'string') {
           rotationValueType = typeof raw;
           try { JSON.parse(raw); rotationState = 'valid'; }
           catch { rotationState = 'invalid-json'; }
         } else {
-          rotationState = 'read-failed';
+          rotationState = raw == null ? 'missing' : 'invalid-shape';
+          rotationValueType = raw == null ? 'missing' : typeof raw;
         }
       } catch {
         rotationState = 'read-failed';
       }
     }
+
     return c.json({
       ok: false,
       app: 'SIGNAL',
       server: true,
       redis: false,
-      redisWatchedRead: watchedRead,
-      redisTransaction: transactionWrite,
+      redisRead,
+      redisWrite,
+      redisLock,
       rotationState,
       rotationValueType,
       authenticated: Boolean(userId),
