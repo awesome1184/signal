@@ -1,5 +1,5 @@
 import { redis } from '@devvit/web/server';
-import { getDailyQuestionBank, getPromptById, type DailyPromptSelection, type Prompt } from '../shared/game';
+import { getAnswerableDailyQuestionBank, getPromptById, type DailyPromptSelection, type Prompt } from '../shared/game';
 import { getAnswerEntries, type AnswerEntry } from '../shared/answerBank';
 
 type SavedDailySelection = {
@@ -89,11 +89,9 @@ function pruneHistory(state: RotationState, today: string): void {
 
 function chooseDailySelection(state: RotationState, dateKey: string, answerEntries: AnswerEntry[]): SavedDailySelection {
   // Phase-A question commits stay inactive until Phase-B adds at least one approved answer.
-  const eligibleQuestions = getDailyQuestionBank();
+  const answerableQuestionIds = new Set(answerEntries.map((answer) => answer.promptId));
+  const eligibleQuestions = getAnswerableDailyQuestionBank(answerableQuestionIds);
   const eligibleQuestionIds = new Set(eligibleQuestions.map((question) => question.id));
-  const answerableQuestionIds = new Set(
-    answerEntries.filter((answer) => eligibleQuestionIds.has(answer.promptId)).map((answer) => answer.promptId)
-  );
   const unusedQuestions = shuffle(
     eligibleQuestions.filter((question) => answerableQuestionIds.has(question.id) && !state.usedQuestionIds[question.id])
   );
