@@ -151,24 +151,8 @@ type RunState = {
   entries: Entry[];
   deadline: number | null;
   attemptsRemaining?: number;
-  isTest?: boolean;
 };
 type LeaderboardRow = { name: string; score: number };
-type AdminAnswerReport = {
-  id: string;
-  dateKey: string;
-  promptId: string;
-  prompt: string;
-  channel: string;
-  answer: string;
-  createdAt: string;
-  selectionMode: 'question' | 'answer' | 'legacy';
-  decision: 'pending' | 'approved' | 'rejected' | 'duplicate';
-  score?: number;
-  tier?: string;
-  reviewedAt?: string;
-};
-
 const MOCK_BOARD: LeaderboardRow[] = [
   { name: 'northstar', score: 612 },
   { name: 'echo.static', score: 575 },
@@ -177,14 +161,6 @@ const MOCK_BOARD: LeaderboardRow[] = [
   { name: 'YOU', score: 0 }
 ];
 const DEMO_MODE = import.meta.env.MODE === 'pages';
-const TEST_TIERS = [
-  { score: 10, label: 'BACKGROUND' },
-  { score: 15, label: 'FAMILIAR' },
-  { score: 30, label: 'UNCOMMON' },
-  { score: 60, label: 'RARE' },
-  { score: 85, label: 'DEEP CUT' },
-  { score: 100, label: 'SIGNAL FOUND' }
-];
 
 type PreviewRotationState = {
   usedQuestions: Record<string, string>;
@@ -370,7 +346,7 @@ function loadRun(dateKey: string): RunState {
     const attemptsRemaining = Number.isInteger(saved.attemptsRemaining)
       ? Math.max(0, Math.min(15, Number(saved.attemptsRemaining)))
       : 15;
-    return { dateKey, phase, index, entries, deadline, attemptsRemaining, isTest: Boolean(saved.isTest) };
+    return { dateKey, phase, index, entries, deadline, attemptsRemaining };
   } catch {
     return blankRun(dateKey);
   }
@@ -773,14 +749,6 @@ function App() {
     signalAudioEnabled = enabled;
     return enabled;
   });
-  const [canTest, setCanTest] = useState(DEMO_MODE);
-  const [adminReports, setAdminReports] = useState<AdminAnswerReport[]>([]);
-  const [adminReportsLoaded, setAdminReportsLoaded] = useState(false);
-  const [adminReportsLoading, setAdminReportsLoading] = useState(false);
-  const [adminReportsError, setAdminReportsError] = useState('');
-  const [adminReviewBusy, setAdminReviewBusy] = useState('');
-  const [adminReportScores, setAdminReportScores] = useState<Record<string, number>>({});
-  const [testPanelOpen, setTestPanelOpen] = useState(DEMO_MODE);
   const [isTuning, setIsTuning] = useState(false);
   const [tuningAnswer, setTuningAnswer] = useState('');
   const [tuningScore, setTuningScore] = useState<number | null>(null);
@@ -991,7 +959,6 @@ function App() {
         setPrompts(data.prompts as Prompt[]);
         setDailyPromptsReady(true);
         setServerReady(true);
-        setCanTest(Boolean(data.canTest));
         setPlayerName(data.username ? String(data.username).toUpperCase() : 'REDDIT EXPLORER');
         setPlayerCount(Number(data.playerCount) || 0);
         setPlayerRank(typeof data.playerRank === 'number' ? data.playerRank : null);
@@ -1026,7 +993,7 @@ function App() {
       const stamp = Date.now();
       setNow(stamp);
       if (game.deadline !== null && stamp >= game.deadline && !timeoutPendingRef.current) {
-        if (DEMO_MODE || game.isTest) {
+        if (DEMO_MODE) {
           const prompt = prompts[game.index];
           setGame((previous) => {
             if (previous.phase !== 'playing' || previous.deadline === null || Date.now() < previous.deadline) return previous;
@@ -1057,7 +1024,7 @@ function App() {
       }
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [game.phase, game.index, game.deadline, game.isTest, prompts, isTuning, dayKey]);
+  }, [game.phase, game.index, game.deadline, prompts, isTuning, dayKey]);
 
   const setReceiverPhase = (phase: TuningPhase, score = 0) => {
     setTuningPhase(phase);
@@ -1072,11 +1039,11 @@ function App() {
     if (next) playSoftUiCue();
   };
 
-  const startGame = async (isTest = false) => {
+  const startGame = async () => {
     if (soundEnabled) playSoftUiCue();
     setMessage(''); setAnswer(''); setLastUnmatchedAnswer(''); setReportSent(false); setNow(Date.now());
-    if (DEMO_MODE || isTest) {
-      setGame({ dateKey: dayKey, phase: 'playing', index: 0, entries: [], deadline: Date.now() + ROUND_SECONDS * 1000, attemptsRemaining: 15, isTest });
+    if (DEMO_MODE) {
+      setGame({ dateKey: dayKey, phase: 'playing', index: 0, entries: [], deadline: Date.now() + ROUND_SECONDS * 1000, attemptsRemaining: 15 });
       return;
     }
     if (!serverReady) { setMessage('SIGNAL is not connected yet. Retry the connection before starting.'); return; }
@@ -1189,7 +1156,7 @@ function App() {
       } else {
         const response = await fetch('/api/check-answer', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ promptId: prompt.id, answer: clean, testMode: Boolean(game.isTest) })
+          body: JSON.stringify({ promptId: prompt.id, answer: clean,  })
         });
         const data = await response.json().catch(() => ({}));
         if (response.status === 429) {
@@ -1213,9 +1180,9 @@ function App() {
       }
       if (!result) {
         const remaining = updatedRun?.attemptsRemaining
-          ?? (game.isTest ? attemptsRemaining : Math.max(0, attemptsRemaining - 1));
+          ?? Math.max(0, attemptsRemaining - 1);
         if (updatedRun) setGame(updatedRun);
-        else if (!game.isTest) {
+        else {
           setGame((previous) => previous.phase === 'playing'
             ? { ...previous, attemptsRemaining: remaining }
             : previous);
@@ -1228,7 +1195,7 @@ function App() {
       setLastUnmatchedAnswer(''); setReportSent(false);
       await animateCapture(result.score, result.tier);
       const entry: Entry = { promptId: prompt.id, answer: clean, score: result.score, tier: result.tier, note: result.note, signalSeed };
-      if (DEMO_MODE || game.isTest) {
+      if (DEMO_MODE) {
         setGame((previous) => previous.phase === 'playing'
           ? { ...previous, phase: 'reveal', deadline: null, entries: [...previous.entries, entry] } : previous);
       } else if (updatedRun) {
@@ -1243,43 +1210,9 @@ function App() {
     } finally { setIsTuning(false); submittingRef.current = false; }
   };
 
-  const triggerTestAnswer = async (score: number) => {
-    if (!game.isTest || game.phase !== 'playing' || isTuning) return;
-    try {
-      let candidate: string | null = null;
-      if (DEMO_MODE) {
-        const module = await import('../shared/answerBank');
-        candidate = module.getTestAnswer(currentPrompt.sourcePromptId ?? currentPrompt.id, score);
-      } else {
-        const response = await fetch('/api/test-answer', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ promptId: currentPrompt.id, score })
-        });
-        if (!response.ok) throw new Error('Test endpoint unavailable');
-        const data = await response.json();
-        candidate = typeof data.answer === 'string' ? data.answer : null;
-      }
-      if (!candidate) {
-        setMessage('This prompt has no catalog answer at ' + score + ' points. Try another tier.');
-        return;
-      }
-      await validateAnswer(currentPrompt, candidate);
-    } catch {
-      setMessage('Could not trigger the test answer. Check the test connection.');
-    }
-  };
-
-  const forceTimeout = () => {
-    if (!game.isTest || game.phase !== 'playing' || isTuning) return;
-    const entry: Entry = { promptId: currentPrompt.id, answer: '', score: 0, tier: 'NO SIGNAL', note: 'Test bench forced the transmission window to close.' };
-    setGame((previous) => ({ ...previous, phase: 'reveal', deadline: null, entries: [...previous.entries, entry] }));
-    setAnswer(''); setMessage('');
-  };
-
   const skipPrompt = async () => {
     if (game.phase !== 'playing' || isTuning) return;
-    if (DEMO_MODE || game.isTest) {
+    if (DEMO_MODE) {
       const entry: Entry = { promptId: currentPrompt.id, answer: '', score: 0, tier: 'NO SIGNAL', note: 'You moved on without transmitting an answer.' };
       setGame((previous) => ({ ...previous, phase: 'reveal', deadline: null, entries: [...previous.entries, entry] }));
       setAnswer(''); setLastUnmatchedAnswer(''); setMessage('');
@@ -1304,7 +1237,7 @@ function App() {
     if (game.phase !== 'reveal' || advancingRef.current) return;
     advancingRef.current = true;
     setAnswer(''); setLastUnmatchedAnswer(''); setReportSent(false); setMessage('');
-    if (DEMO_MODE || game.isTest) {
+    if (DEMO_MODE) {
       const nextIndex = game.index + 1;
       if (nextIndex >= prompts.length) {
         setGame((previous) => ({ ...previous, phase: 'complete', index: prompts.length - 1, deadline: null }));
@@ -1353,50 +1286,6 @@ function App() {
 
   const retryBootstrap = () => setBootstrapAttempt((attempt) => attempt + 1);
 
-  const loadAdminReports = async () => {
-    if (DEMO_MODE || !canTest || adminReportsLoading) return;
-    setAdminReportsLoading(true);
-    setAdminReportsError('');
-    try {
-      const response = await fetch('/api/admin/answer-reports');
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data?.ok || !Array.isArray(data.reports)) {
-        throw new Error(data.message || 'Could not load the missing-answer queue.');
-      }
-      setAdminReports(data.reports as AdminAnswerReport[]);
-      setAdminReportsLoaded(true);
-    } catch (error) {
-      setAdminReportsError(error instanceof Error ? error.message : 'Could not load the missing-answer queue.');
-    } finally {
-      setAdminReportsLoading(false);
-    }
-  };
-
-  const reviewAdminReport = async (report: AdminAnswerReport, decision: 'approve' | 'reject' | 'duplicate') => {
-    if (adminReviewBusy) return;
-    setAdminReviewBusy(report.id);
-    setAdminReportsError('');
-    try {
-      const response = await fetch('/api/admin/review-answer-report', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          dateKey: report.dateKey,
-          reportId: report.id,
-          decision,
-          score: adminReportScores[report.id] ?? 60
-        })
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data?.ok) throw new Error(data.message || 'Could not save the review decision.');
-      await loadAdminReports();
-    } catch (error) {
-      setAdminReportsError(error instanceof Error ? error.message : 'Could not save the review decision.');
-    } finally {
-      setAdminReviewBusy('');
-    }
-  };
-
   const copyResult = async () => {
     const rows = prompts.map((prompt, index) => {
       const entry = game.entries[index];
@@ -1408,7 +1297,7 @@ function App() {
     const shareText = [
       'SIGNAL // ' + formatDay(game.dateKey),
       total + '/700  ·  ' + scoreLabel(total),
-      !DEMO_MODE && !game.isTest && playerRank !== null ? 'COMMUNITY PLACE // #' + playerRank + ' OF ' + playerCount : '',
+      !DEMO_MODE && playerRank !== null ? 'COMMUNITY PLACE // #' + playerRank + ' OF ' + playerCount : '',
       '',
       ...rows,
       '',
@@ -1694,7 +1583,7 @@ function App() {
                 {message && !lastUnmatchedAnswer && !DEMO_MODE && /(offline|could not|retry|refresh|sync|network|fetch)/i.test(message) && (
                   <button type="button" className="text-button sync-game-button" onClick={retryBootstrap}>SYNC DAILY RUN</button>
                 )}
-                {lastUnmatchedAnswer && !game.isTest && (
+                {lastUnmatchedAnswer && (
                   <button type="button" className="report-answer-button" onClick={() => void reportMissingAnswer()} disabled={reportBusy || reportSent}>
                     {reportSent ? 'MISSING ANSWER REPORTED' : reportBusy ? 'SENDING REPORT…' : 'REPORT MISSING ANSWER'}
                   </button>
@@ -1808,7 +1697,7 @@ function App() {
                   <span><strong>{game.entries.filter((entry) => entry.score >= 85).length}</strong> DEEP CUTS</span>
                   <span><strong>{Math.round(total / Math.max(1, game.entries.length))}</strong> AVG / ROUND</span>
                 </div>
-                {!DEMO_MODE && !game.isTest && (
+                {!DEMO_MODE && (
                   <div className="personal-rank">
                     <span>YOUR COMMUNITY PLACE</span>
                     <strong>{playerRank !== null ? '#' + playerRank : 'NOT RANKED'}</strong>
@@ -1831,7 +1720,7 @@ function App() {
                   <button className="primary-button" onClick={() => void copyResult()} aria-label="Share your complete daily result">{copied ? 'RESULT SHARED' : 'SHARE SCAN RESULT'} <span className="button-arrow">↗</span></button>
                   {DEMO_MODE && <button className="secondary-button" onClick={resetPreview}>RESET LOCAL PREVIEW</button>}
                 </div>
-                <p className="fine-print">{game.isTest ? 'TEST RUN · RESULTS ARE NOT SAVED TO THE COMMUNITY BOARD' : 'A new set of transmissions arrives at midnight Eastern.'}</p>
+                <p className="fine-print">{'A new set of transmissions arrives at midnight Eastern.'}</p>
                 {message && <div className="inline-message" role="status" aria-live="polite">{message}</div>}
                 {message && !lastUnmatchedAnswer && !DEMO_MODE && /(offline|could not|retry|refresh|sync|network|fetch)/i.test(message) && (
                   <button type="button" className="text-button sync-game-button" onClick={retryBootstrap}>SYNC DAILY RUN</button>
@@ -1839,96 +1728,6 @@ function App() {
               </div>
             )}
           </section>
-
-          {canTest && (
-            <section className={'test-bench ' + (testPanelOpen ? 'open' : '')}>
-              <button className="test-bench-toggle" onClick={() => setTestPanelOpen((open) => !open)} aria-expanded={testPanelOpen}>
-                <span className="test-led" />
-                <span className="test-bench-heading">TEST BENCH <small>LOCAL CONTROLS · NO COMMUNITY SCORE</small></span>
-                <span className="test-bench-action">{testPanelOpen ? '− CLOSE' : '+ OPEN'}</span>
-              </button>
-              {testPanelOpen && (
-                <div className="test-bench-content">
-                  <div className="test-bench-intro">
-                    <strong>TRIGGER A RESULT</strong>
-                    <span>{game.isTest ? 'Test run active. Pick a score tier to submit a catalog answer.' : 'Start a test run to trigger answers without recording a daily result.'}</span>
-                  </div>
-                  <div className="test-bench-controls">
-                    <button className="test-start" onClick={() => startGame(true)} disabled={isTuning}>{game.isTest && game.phase === 'playing' ? 'RESTART TEST RUN' : 'START TEST RUN'} <b>↗</b></button>
-                    <div className="test-tier-grid">
-                      {TEST_TIERS.map((tier) => (
-                        <button key={tier.score} disabled={!game.isTest || game.phase !== 'playing' || isTuning} onClick={() => void triggerTestAnswer(tier.score)}>
-                          <strong>{tier.score}</strong><span>{tier.label}</span>
-                        </button>
-                      ))}
-                    </div>
-                    <div className="test-utility-row">
-                      <button disabled={!game.isTest || game.phase !== 'playing' || isTuning} onClick={skipPrompt}>FORCE NO SIGNAL</button>
-                      <button disabled={!game.isTest || game.phase !== 'playing' || isTuning} onClick={forceTimeout}>FORCE TIMEOUT</button>
-                      <button disabled={isTuning} onClick={() => { setGame(blankRun(dayKey)); setMessage(''); setAnswer(''); }}>RESET GAME</button>
-                    </div>
-                  </div>
-                  {!DEMO_MODE && (
-                    <section className="admin-report-review" aria-label="Missing answer review queue">
-                      <div className="admin-report-heading">
-                        <div>
-                          <strong>MISSING ANSWER QUEUE</strong>
-                          <span>APPROVED ANSWERS JOIN FUTURE ARCHIVE DRAWS · LAST 14 DAYS</span>
-                        </div>
-                        <button type="button" onClick={() => void loadAdminReports()} disabled={adminReportsLoading || Boolean(adminReviewBusy)}>
-                          {adminReportsLoading ? 'LOADING…' : adminReportsLoaded ? 'REFRESH QUEUE' : 'LOAD QUEUE'}
-                        </button>
-                      </div>
-                      {adminReportsError && <p className="admin-report-error" role="alert">{adminReportsError}</p>}
-                      {!adminReportsLoaded && !adminReportsLoading && <p className="admin-report-empty">Load the queue to review answers players reported as missing.</p>}
-                      {adminReportsLoading && <p className="admin-report-empty">Reading stored reports…</p>}
-                      {adminReportsLoaded && !adminReports.length && <p className="admin-report-empty">No reports found in the last 14 days.</p>}
-                      {adminReports.map((report) => (
-                        <article className="admin-report-card" key={report.id}>
-                          <div className="admin-report-meta">
-                            <span>{report.channel}</span>
-                            <span>{report.dateKey} · {report.selectionMode === 'answer' ? 'OPEN ARCHIVE' : report.selectionMode === 'question' ? 'NORMAL QUESTION' : 'LEGACY'} ROUND</span>
-                          </div>
-                          <strong className="admin-report-question">{report.prompt}</strong>
-                          <div className="admin-report-answer">“{report.answer}”</div>
-                          <div className="admin-report-meta">
-                            <span>SUBMITTED {Number.isNaN(Date.parse(report.createdAt)) ? report.dateKey : new Date(report.createdAt).toLocaleString()}</span>
-                            <span className={'admin-report-status status-' + report.decision}>{report.decision.toUpperCase()}</span>
-                          </div>
-                          {report.decision === 'pending' ? (
-                            <div className="admin-report-actions">
-                              <>
-                                <label>
-                                  RARITY
-                                  <select
-                                    value={adminReportScores[report.id] ?? 60}
-                                    onChange={(event) => setAdminReportScores((current) => ({ ...current, [report.id]: Number(event.target.value) }))}
-                                  >
-                                    {TEST_TIERS.map((tier) => <option key={tier.score} value={tier.score}>{tier.score} · {tier.label}</option>)}
-                                  </select>
-                                </label>
-                                <button type="button" className="approve-report" disabled={Boolean(adminReviewBusy)} onClick={() => void reviewAdminReport(report, 'approve')}>
-                                  {adminReviewBusy === report.id ? 'SAVING…' : 'APPROVE INTO ARCHIVE'}
-                                </button>
-                              </>
-                              <button type="button" disabled={Boolean(adminReviewBusy)} onClick={() => void reviewAdminReport(report, 'reject')}>REJECT</button>
-                              <button type="button" disabled={Boolean(adminReviewBusy)} onClick={() => void reviewAdminReport(report, 'duplicate')}>DUPLICATE</button>
-                            </div>
-                          ) : (
-                            <div className="admin-report-reviewed">
-                              {report.decision === 'approved' ? 'ADDED TO FUTURE ARCHIVE' : report.decision === 'duplicate' ? 'MARKED AS DUPLICATE' : 'REJECTED'}
-                              {report.score ? ' · ' + report.score + ' PTS · ' + report.tier : ''}
-                              {report.reviewedAt ? ' · ' + new Date(report.reviewedAt).toLocaleString() : ''}
-                            </div>
-                          )}
-                        </article>
-                      ))}
-                    </section>
-                  )}
-                </div>
-              )}
-            </section>
-          )}
 
           <div className="bottom-note">
             <div className="bottom-note-icon"><SignalIcon size={24} /></div>

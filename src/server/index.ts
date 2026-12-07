@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { serve } from '@hono/node-server';
 import { createServer, getServerPort, context, redis, reddit } from '@devvit/web/server';
 import { getNewYorkDateKey, getPromptById, MAX_SCORE, ROUND_SECONDS } from '../shared/game';
-import { evaluateAnswer, getTestAnswer, normalizeAnswer } from '../shared/answerBank';
+import { evaluateAnswer, normalizeAnswer } from '../shared/answerBank';
 import { parsePlayerRun, type PlayerRun } from '../shared/playerRun';
 import { getRotatedDailySelection } from './contentRotation';
 
@@ -163,7 +163,6 @@ app.get('/api/bootstrap', async (c) => {
     leaderboard: await leaderboard(day),
     result,
     run: publicRun(run),
-    canTest: isTestUser(username),
     prompts: daily.prompts,
     selectionMode: daily.mode
   });
@@ -207,7 +206,7 @@ app.post('/api/start', async (c) => {
 
 app.post('/api/check-answer', async (c) => {
   const userId = context.userId;
-  let body: { promptId?: string; answer?: string; testMode?: boolean };
+  let body: { promptId?: string; answer?: string };
   try { body = await c.req.json(); }
   catch { return c.json({ ok: false, valid: false, message: 'Malformed answer request.' }, 400); }
   const promptId = typeof body.promptId === 'string' ? body.promptId : '';
@@ -224,11 +223,6 @@ app.post('/api/check-answer', async (c) => {
   const selected = daily.selections[selectedIndex];
   let match = evaluateAnswer(selected.questionId, answer);
 
-  if (body.testMode) {
-    const username = await reddit.getCurrentUsername();
-    if (!isTestUser(username)) return c.json({ ok: false, message: 'Test bench access is restricted.' }, 403);
-    return c.json({ ok: true, valid: Boolean(match), result: match });
-  }
   if (!userId) return c.json({ ok: false, valid: false, message: 'Sign in to submit a daily answer.' }, 401);
 
   // Admin-approved submissions join the source question's catalog. Archive
@@ -631,23 +625,6 @@ app.post('/api/admin/review-answer-report', async (c) => {
   await redis.hSet(reportReviewsKey(dateKey), { [reportId]: JSON.stringify(review) });
   await redis.expire(reportReviewsKey(dateKey), 60 * 60 * 24 * 30);
   return c.json({ ok: true, review });
-});
-
-app.post('/api/test-answer', async (c) => {
-  const username = await reddit.getCurrentUsername();
-  if (!isTestUser(username)) return c.json({ ok: false, message: 'Test bench access is restricted.' }, 403);
-  let body: { promptId?: string; score?: number };
-  try { body = await c.req.json(); }
-  catch { return c.json({ ok: false, message: 'Malformed test request.' }, 400); }
-  const promptId = typeof body.promptId === 'string' ? body.promptId : '';
-  const score = typeof body.score === 'number' ? body.score : 0;
-  if (![10, 15, 30, 60, 85, 100].includes(score)) return c.json({ ok: false, message: 'Unknown score tier.' }, 400);
-  const daily = await getRotatedDailySelection(getNewYorkDateKey());
-  const index = daily.prompts.findIndex((prompt) => prompt.id === promptId);
-  if (index < 0) return c.json({ ok: false }, 400);
-  const selected = daily.selections[index];
-  const answer = getTestAnswer(selected.questionId, score);
-  return c.json({ ok: true, answer });
 });
 
 // Legacy client-side final submissions are intentionally disabled. The server now
