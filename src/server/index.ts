@@ -70,7 +70,9 @@ async function mutatePlayerRun<T>(
   const key = runKey(day, userId);
   for (let attempt = 0; attempt < 8; attempt++) {
     const transaction = await redis.watch(key);
-    const currentRaw = await (transaction.get as unknown as (key: string) => Promise<string | null>)(key);
+    // Preserve the transaction client as this when reading the watched player-run key.
+    const transactionGet = transaction.get as unknown as (this: typeof transaction, key: string) => Promise<string | null>;
+    const currentRaw = await transactionGet.call(transaction, key);
     const current = parsePlayerRun(currentRaw);
     const plan = update(current);
     if (!plan.write) {
