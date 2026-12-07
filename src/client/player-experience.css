@@ -45,8 +45,6 @@
 .splash-kicker { font-size: 10px; }
 .splash-stats { font-size: 9px; line-height: 1.5; }
 .splash-play { min-height: 48px; font-size: 11px; }
-.wave-style-option { min-height: 44px; }
-.wave-style-option small { font-size: 8px; }
 .signal-capture-copy p { font-size: 10px; line-height: 1.5; }
 .signal-capture-status { font-size: 8px; line-height: 1.5; }
 .signal-lock-steps span { font-size: 8px; }
@@ -174,11 +172,6 @@
 .app-shell.round-active .progress-cell.active {
   height:6px; background:linear-gradient(90deg,#e88e3d,#ffd08d); box-shadow:0 0 15px rgba(245,163,75,.48);
 }
-.app-shell.round-active .receiver-settings {
-  width:min(300px,100%); margin:13px 0 0 auto;
-  border-color:rgba(91,216,232,.14); background:rgba(5,20,30,.48);
-}
-.app-shell.round-active .receiver-settings > summary { min-height:32px; font-size:8px; }
 .app-shell.round-active .play-view {
   position:relative; isolation:isolate; min-height:500px; margin-top:15px;
   padding:clamp(28px,4.1vw,48px) clamp(22px,5.2vw,66px) 25px;
@@ -369,7 +362,6 @@
   .app-shell.round-active .panel-title { font-size:24px; }
   .app-shell.round-active .panel-subtitle { font-size:9px; }
   .app-shell.round-active .progress-grid { margin:16px 3px 14px; gap:5px; }
-  .app-shell.round-active .receiver-settings { margin:10px 0 0 auto; }
   .app-shell.round-active .play-view { min-height:0; margin-top:13px; padding:24px 19px 18px; border-radius:14px; }
   .app-shell.round-active .question-index { margin-top:27px; }
   .app-shell.round-active .question-text { font-size:clamp(32px,7.4vw,44px); line-height:1.08; }
