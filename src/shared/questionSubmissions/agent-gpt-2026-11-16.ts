@@ -22,21 +22,21 @@ export const QUESTION_SUBMISSIONS_BATCH_3: Prompt[] = [
   {
     id: 'frog-species',
     channel: 'AMPHIBIAN ATLAS',
-    prompt: 'Name a species of frog or toad.',
+    prompt: 'Name a kind of frog or toad.',
     context: 'The answer must be an accepted living species in the order Anura in Amphibian Species of the World, the American Museum of Natural History reference. Both frogs and toads count. Use the accepted scientific binomial or a recognized common name; exclude salamanders, caecilians, synonyms, and extinct fossil species.',
     hint: 'The order includes thousands of species on every continent except Antarctica.'
   },
   {
     id: 'snake-species',
     channel: 'REPTILE ATLAS',
-    prompt: 'Name a living species of snake.',
+    prompt: 'Name a kind of snake.',
     context: 'The answer must be a currently accepted living species in the suborder Serpentes in The Reptile Database. Use the accepted scientific binomial or an unambiguous recognized common name. Do not count subspecies as separate species, synonyms, extinct fossil taxa, or other reptiles.',
     hint: 'The database includes tiny threadsnakes, sea snakes, vipers, boas, and pythons.'
   },
   {
     id: 'swallowtail-species',
     channel: 'BUTTERFLY ARCHIVE',
-    prompt: 'Name a species of butterfly.',
+    prompt: 'Name a butterfly species.',
     context: 'The answer must be a recognized living butterfly species (the butterfly group Rhopalocera), including swallowtails, monarchs, whites, admirals, and other butterfly families. Use a recognized common name or accepted scientific binomial. Moths, subspecies, and hybrids do not count as separate species.',
     hint: 'Very familiar examples include monarchs and painted ladies; the database also includes swallowtails, birdwings, and many other families.'
   },

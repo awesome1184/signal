@@ -1,6 +1,7 @@
 import { redis } from '@devvit/web/server';
-import { getPromptById, getQuestionBank, type DailyPromptSelection, type Prompt } from '../shared/game';
+import { getAnswerableDailyQuestionBank, getPromptById, type DailyPromptSelection, type Prompt } from '../shared/game';
 import { getAnswerEntries, type AnswerEntry } from '../shared/answerBank';
+import { withRedisLock } from './redisLock';
 
 type SavedDailySelection = {
   mode: 'questions' | 'mixed' | 'answer-fallback';
@@ -24,8 +25,9 @@ export type ResolvedDailySelection = {
   selections: DailyPromptSelection[];
 };
 
-const ROTATION_KEY = 'signal:v1:content-rotation';
+export const ROTATION_KEY = 'signal:v1:content-rotation';
 const APPROVED_ANSWER_KEY = 'signal:v1:approved-answer-aliases';
+const ROTATION_LOCK_KEY = 'signal:v1:content-rotation:lock';
 const DAILY_PROMPT_COUNT = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -33,18 +35,29 @@ function emptyState(): RotationState {
   return { version: 1, usedQuestionIds: {}, usedAnswerIds: {}, daily: {} };
 }
 
-function parseState(raw: string | null): RotationState {
-  if (!raw) return emptyState();
+function parseState(raw: unknown): RotationState {
+  if (raw === null || raw === undefined || raw === '') return emptyState();
+  if (typeof raw !== 'string') {
+    console.error('[SIGNAL] Content rotation read returned a non-string value:', typeof raw);
+    return emptyState();
+  }
   try {
     const value = JSON.parse(raw) as Partial<RotationState>;
+    const isRecord = (candidate: unknown): candidate is Record<string, string> =>
+      candidate !== null && typeof candidate === 'object' && !Array.isArray(candidate);
     return {
       version: 1,
-      usedQuestionIds: value.usedQuestionIds && typeof value.usedQuestionIds === 'object' ? value.usedQuestionIds : {},
-      usedAnswerIds: value.usedAnswerIds && typeof value.usedAnswerIds === 'object' ? value.usedAnswerIds : {},
-      daily: value.daily && typeof value.daily === 'object' ? value.daily : {}
+      usedQuestionIds: isRecord(value.usedQuestionIds) ? value.usedQuestionIds : {},
+      usedAnswerIds: isRecord(value.usedAnswerIds) ? value.usedAnswerIds : {},
+      daily: isRecord(value.daily) ? value.daily as Record<string, SavedDailySelection> : {}
     };
-  } catch {
-    console.error('SIGNAL content rotation state was unreadable; starting a fresh rotation state.');
+  } catch (error) {
+    console.error('[SIGNAL] Content rotation state is not valid JSON; replacing it with a fresh state.', {
+      rawType: typeof raw,
+      rawLength: raw.length,
+      rawPrefix: raw.slice(0, 72),
+      error: error instanceof Error ? error.message : String(error)
+    });
     return emptyState();
   }
 }
@@ -83,8 +96,10 @@ function pruneHistory(state: RotationState, today: string): void {
 function chooseDailySelection(state: RotationState, dateKey: string, answerEntries: AnswerEntry[]): SavedDailySelection {
   // Phase-A question commits stay inactive until Phase-B adds at least one approved answer.
   const answerableQuestionIds = new Set(answerEntries.map((answer) => answer.promptId));
+  const eligibleQuestions = getAnswerableDailyQuestionBank(answerableQuestionIds);
+  const eligibleQuestionIds = new Set(eligibleQuestions.map((question) => question.id));
   const unusedQuestions = shuffle(
-    getQuestionBank().filter((question) => answerableQuestionIds.has(question.id) && !state.usedQuestionIds[question.id])
+    eligibleQuestions.filter((question) => answerableQuestionIds.has(question.id) && !state.usedQuestionIds[question.id])
   );
   const selectedQuestions = unusedQuestions.slice(0, DAILY_PROMPT_COUNT);
   const prompts: DailyPromptSelection[] = selectedQuestions.map((question) => ({
@@ -99,7 +114,7 @@ function chooseDailySelection(state: RotationState, dateKey: string, answerEntri
 
   const remainingSlots = DAILY_PROMPT_COUNT - prompts.length;
   if (remainingSlots > 0) {
-    const allAnswers = answerEntries.filter((answer) => Boolean(getPromptById(answer.promptId)));
+    const allAnswers = answerEntries.filter((answer) => eligibleQuestionIds.has(answer.promptId) && Boolean(getPromptById(answer.promptId)));
     const recentAnswerIds = new Set(
       Object.entries(state.usedAnswerIds)
         .filter(([, usedOn]) => {
@@ -191,68 +206,59 @@ function hydrateSelection(selection: SavedDailySelection): ResolvedDailySelectio
 }
 
 /**
- * Returns one installation-wide daily selection. WATCH/MULTI/EXEC ensures
+ * Returns one installation-wide daily selection. A Redis SET NX lease ensures
  * only one concurrent request can publish and reserve the day's questions.
  */
 export async function getRotatedDailySelection(dateKey: string): Promise<ResolvedDailySelection> {
-  // The answer bank is large. Most requests only need the already-published
-  // daily selection, so defer loading and merging the catalog until a day
-  // actually needs to be created.
-  let answerEntries: AnswerEntry[] | null = null;
+  // Fast path: published daily selections are immutable and safe to read directly.
+  const cachedState = parseState(await redis.get(ROTATION_KEY));
+  const cached = cachedState.daily[dateKey];
+  if (cached && Array.isArray(cached.prompts) && cached.prompts.length === DAILY_PROMPT_COUNT) {
+    return hydrateSelection(cached);
+  }
 
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const transaction = await redis.watch(ROTATION_KEY);
-    const raw = await (transaction.get as unknown as (key: string) => Promise<string | null>)(ROTATION_KEY);
-    const state = parseState(raw);
+  // Only the first request for a new day needs to reserve a selection.
+  // SET NX is atomic and is supported by Devvit's Redis client.
+  return withRedisLock(redis, ROTATION_LOCK_KEY, async () => {
+    // Always re-read after acquiring the lock: another request may have created
+    // this day's selection while this request was waiting.
+    const state = parseState(await redis.get(ROTATION_KEY));
     const existing = state.daily[dateKey];
-
     if (existing && Array.isArray(existing.prompts) && existing.prompts.length === DAILY_PROMPT_COUNT) {
-      await transaction.unwatch();
       return hydrateSelection(existing);
     }
 
-    if (answerEntries === null) {
-      const approvedRaw = await redis.hGetAll(APPROVED_ANSWER_KEY);
-      const approvedEntries: AnswerEntry[] = [];
-      for (const raw of Object.values(approvedRaw ?? {})) {
-        try {
-          const value = JSON.parse(raw) as {
-            id?: string; promptId?: string; answer?: string; score?: number; tier?: string; note?: string;
-          };
-          if (typeof value.id !== 'string' || typeof value.promptId !== 'string'
-            || typeof value.answer !== 'string' || !Number.isInteger(value.score)
-            || typeof value.tier !== 'string' || typeof value.note !== 'string'
-            || !getPromptById(value.promptId)) continue;
-          approvedEntries.push({
-            id: value.id,
-            promptId: value.promptId,
-            canonical: value.answer,
-            aliases: [value.answer],
-            score: value.score as number,
-            tier: value.tier,
-            note: value.note
-          });
-        } catch {
-          // Ignore malformed admin-approved entries; they must never break daily rotation.
-        }
+    const approvedRaw = await redis.hGetAll(APPROVED_ANSWER_KEY);
+    const approvedEntries: AnswerEntry[] = [];
+    for (const raw of Object.values(approvedRaw ?? {})) {
+      try {
+        const value = JSON.parse(raw) as {
+          id?: string; promptId?: string; answer?: string; score?: number; tier?: string; note?: string;
+        };
+        if (typeof value.id !== 'string' || typeof value.promptId !== 'string'
+          || typeof value.answer !== 'string' || !Number.isInteger(value.score)
+          || typeof value.tier !== 'string' || typeof value.note !== 'string'
+          || !getPromptById(value.promptId)) continue;
+        approvedEntries.push({
+          id: value.id,
+          promptId: value.promptId,
+          canonical: value.answer,
+          aliases: [value.answer],
+          score: value.score as number,
+          tier: value.tier,
+          note: value.note
+        });
+      } catch {
+        // Ignore malformed admin-approved entries; they must never break daily rotation.
       }
-      answerEntries = [...getAnswerEntries(), ...approvedEntries];
     }
 
+    const answerEntries = [...getAnswerEntries(), ...approvedEntries];
     pruneHistory(state, dateKey);
     const selection = chooseDailySelection(state, dateKey, answerEntries);
     state.daily[dateKey] = selection;
 
-    await transaction.multi();
-    await transaction.set(ROTATION_KEY, JSON.stringify(state));
-    const committed = await transaction.exec();
-    if (committed !== null) {
-      return hydrateSelection(selection);
-    }
-
-    // A concurrent request changed the rotation state. Read the winner's state and retry.
-    await new Promise((resolve) => setTimeout(resolve, 20 * (attempt + 1)));
-  }
-
-  throw new Error('SIGNAL could not reserve the shared daily question set after repeated concurrent updates.');
+    await redis.set(ROTATION_KEY, JSON.stringify(state));
+    return hydrateSelection(selection);
+  });
 }

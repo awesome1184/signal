@@ -15,21 +15,21 @@ export const QUESTION_SUBMISSIONS_EVENING_BATCH: Prompt[] = [
   {
     id: 'bird-species',
     channel: 'GLOBAL BIRD ATLAS',
-    prompt: 'Name a living bird species included in the AviList global checklist.',
+    prompt: 'Name a bird species.',
     context: 'The answer must be an accepted living species in AviList v2026, the global consensus checklist. Use its accepted English name or scientific binomial. Subspecies, hybrids, fossil-only species, and synonyms that AviList does not accept as separate species do not count.',
     hint: 'The checklist spans familiar backyard birds, seabirds, birds of prey, and rare island endemics.'
   },
   {
     id: 'lizard-species',
     channel: 'REPTILE ATLAS',
-    prompt: 'Name a living species of lizard.',
+    prompt: 'Name a kind of lizard.',
     context: 'The answer must be a currently accepted living lizard species in The Reptile Database (the lizard/Sauria group). Use its accepted scientific binomial or an unambiguous recognized common name. Snakes, turtles, crocodilians, tuataras, subspecies, fossil-only taxa, and synonyms are not separate answers.',
     hint: 'Geckos, skinks, iguanas, chameleons, and monitor lizards all count.'
   },
   {
     id: 'freshwater-fish-species',
     channel: 'FRESHWATER BIOLOGY',
-    prompt: 'Name a fish species recorded as freshwater in FishBase.',
+    prompt: 'Name a freshwater fish.',
     context: 'The answer must be a valid fish species in FishBase whose habitat record includes freshwater or freshwater-brackish water. Marine-only species, non-fish aquatic animals, subspecies, and synonyms are not separate answers. Use a scientific binomial or an unambiguous common name.',
     hint: 'Think of river, lake, and wetland fish from every continent.'
   },
@@ -99,14 +99,14 @@ export const QUESTION_SUBMISSIONS_EVENING_BATCH: Prompt[] = [
   {
     id: 'pasta-shape',
     channel: 'GLOBAL CUISINE',
-    prompt: 'Name a distinct named pasta shape.',
+    prompt: 'Name a kind of pasta.',
     context: 'The answer must be a recognized pasta form or named regional pasta type, including dried shapes and traditional handmade forms. Use the established name. A sauce, complete prepared dish, brand, or spelling variant of an already listed shape is not a separate answer.',
     hint: 'Italian regional pasta includes unusual shapes far beyond spaghetti, penne, and fusilli.'
   },
   {
     id: 'car-model',
     channel: 'AUTOMOTIVE ARCHIVE',
-    prompt: 'Name a passenger vehicle model listed in Open Vehicle DB.',
+    prompt: 'Name a car model.',
     context: 'The answer must be a distinct model in Open Vehicle DB with vehicle_type car or mpv. This includes passenger cars, SUVs, crossovers, and passenger MPVs. Current and discontinued models qualify. Truck records, trim levels, model years, generations, concept-only vehicles, and manufacturers do not count.',
     hint: 'The catalogue spans manufacturers and model names across multiple decades; make-plus-model answers are accepted when a model name is ambiguous.'
   }

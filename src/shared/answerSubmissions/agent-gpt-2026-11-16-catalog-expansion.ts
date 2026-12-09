@@ -454,7 +454,7 @@ export const ANSWER_SUBMISSIONS_CATALOG_EXPANSION: Record<string, AnswerRecord[]
   ],
   "snake-species": [
     { aliases: ["Eastern diamondback rattlesnake","Crotalus adamanteus"], score: 30, tier: "UNCOMMON", note: "Additional accepted example; rarity is an estimate of ordinary-player familiarity." },
-    { aliases: ["Western diamondback rattlesnake","Crotalus atrox"], score: 30, tier: "UNCOMMON", note: "Additional accepted example; rarity is an estimate of ordinary-player familiarity." },
+    { aliases: ["Western diamondback rattlesnake","Diamondback","Crotalus atrox"], score: 30, tier: "UNCOMMON", note: "Additional accepted example; rarity is an estimate of ordinary-player familiarity." },
     { aliases: ["Fer-de-lance","Bothrops asper"], score: 60, tier: "RARE", note: "Additional accepted example; rarity is an estimate of ordinary-player familiarity." },
     { aliases: ["Bushmaster","Lachesis muta"], score: 60, tier: "RARE", note: "Additional accepted example; rarity is an estimate of ordinary-player familiarity." },
     { aliases: ["Spider-tailed horned viper","Pseudocerastes urarachnoides"], score: 85, tier: "DEEP CUT", note: "Additional accepted example; rarity is an estimate of ordinary-player familiarity." },

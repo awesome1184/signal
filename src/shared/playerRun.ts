@@ -4,6 +4,7 @@ export type StoredEntry = {
   score: number;
   tier: string;
   note: string;
+  matchedAnswer?: string;
 };
 
 export type PlayerRun = {
@@ -34,7 +35,8 @@ export function parsePlayerRun(raw: string | null): PlayerRun | null {
       answer: entry.answer.slice(0, 80),
       score: Math.max(0, Math.min(100, Math.floor(entry.score))),
       tier: entry.tier.slice(0, 32),
-      note: entry.note.slice(0, 240)
+      note: entry.note.slice(0, 240),
+      ...(typeof entry.matchedAnswer === 'string' ? { matchedAnswer: entry.matchedAnswer.slice(0, 120) } : {})
     }));
     const phase = value.phase as PlayerRun['phase'];
     const index = Math.max(0, Math.min(6, Number(value.index)));

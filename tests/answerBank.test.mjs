@@ -28,7 +28,8 @@ test('saved player runs are validated and sanitized before server use', () => {
     answer: 'a'.repeat(100),
     score: 140.8,
     tier: 'T'.repeat(40),
-    note: 'n'.repeat(300)
+    note: 'n'.repeat(300),
+    matchedAnswer: 'm'.repeat(140)
   };
   const reveal = parsePlayerRun(JSON.stringify({
     ...valid,
@@ -47,6 +48,7 @@ test('saved player runs are validated and sanitized before server use', () => {
   assert.equal(reveal.entries[0].score, 100);
   assert.equal(reveal.entries[0].tier.length, 32);
   assert.equal(reveal.entries[0].note.length, 240);
+  assert.equal(reveal.entries[0].matchedAnswer.length, 120);
   assert.equal(reveal.attempts, 0);
   assert.equal(reveal.lastRejectedAnswer.length, 80);
   assert.equal(parsePlayerRun(null), null);
@@ -235,6 +237,29 @@ test('answer normalization preserves sex markers and folds accents consistently'
   assert.equal(normalizeAnswer('Nidoran♀'), 'nidoran female');
   assert.equal(normalizeAnswer('São Paulo'), 'sao paulo');
   assert.equal(normalizeAnswer('Bayern München'), 'bayern munchen');
+});
+
+test('lenient answer correction accepts shorthand and clear typos without crossing rarity tiers', () => {
+  const shorthand = evaluateAnswer('snake-species', 'diamondback');
+  assert.equal(shorthand?.score, 30);
+  assert.equal(shorthand?.tier, 'UNCOMMON');
+  assert.equal(shorthand?.matchedAnswer, 'Western diamondback rattlesnake');
+
+  const specificTypo = evaluateAnswer('snake-species', 'western diamonback rattlesnke');
+  assert.equal(specificTypo?.score, 30);
+  assert.equal(specificTypo?.matchedAnswer, 'Western diamondback rattlesnake');
+
+  const compoundShorthand = evaluateAnswer('snake-species', 'diamond back');
+  assert.equal(compoundShorthand?.score, 30);
+
+  const singleTypo = evaluateAnswer('snake-species', 'mangrov snake');
+  assert.equal(singleTypo?.score, 60);
+  assert.equal(singleTypo?.matchedAnswer, 'Mangrove snake');
+
+  // This term could refer to several species with different rarity values.
+  assert.equal(evaluateAnswer('snake-species', 'rattlesnake'), null);
+  assert.equal(evaluateAnswer('snake-species', 'snakey'), null);
+  assert.equal(evaluateAnswer('snake-species', 'zzzzzzzz'), null);
 });
 
 test('every canonical catalog answer remains accepted at its assigned rarity', () => {

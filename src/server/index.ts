@@ -1,12 +1,23 @@
 import { Hono } from 'hono';
+import { EntrypointHeight } from '@devvit/reddit';
 import { serve } from '@hono/node-server';
 import { createServer, getServerPort, context, redis, reddit } from '@devvit/web/server';
 import { getNewYorkDateKey, getPromptById, MAX_SCORE, ROUND_SECONDS } from '../shared/game';
 import { evaluateAnswer, normalizeAnswer } from '../shared/answerBank';
 import { parsePlayerRun, type PlayerRun } from '../shared/playerRun';
-import { getRotatedDailySelection } from './contentRotation';
+import { getRotatedDailySelection, ROTATION_KEY } from './contentRotation';
+import { withRedisLock } from './redisLock';
 
 const app = new Hono();
+
+app.onError((error, c) => {
+  console.error(`[SIGNAL] ${c.req.method} ${c.req.path} failed:`, error);
+  return c.json({
+    ok: false,
+    valid: false,
+    message: error instanceof Error ? error.message : 'SIGNAL encountered an unknown server error.'
+  }, 500);
+});
 const boardKey = (day: string) => 'signal:v1:board:' + day;
 const resultsKey = (day: string) => 'signal:v1:results:' + day;
 const namesKey = (day: string) => 'signal:v1:names:' + day;
@@ -59,25 +70,22 @@ async function mutatePlayerRun<T>(
   update: (current: PlayerRun | null) => MutationPlan<T>
 ): Promise<{ run: PlayerRun | null; value: T }> {
   const key = runKey(day, userId);
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const transaction = await redis.watch(key);
-    const currentRaw = await (transaction.get as unknown as (key: string) => Promise<string | null>)(key);
-    const current = parsePlayerRun(currentRaw);
+  const lockKey = 'signal:v1:run-lock:' + day + ':' + userId;
+
+  return withRedisLock(redis, lockKey, async () => {
+    const currentRaw = await redis.get(key);
+    const current = parsePlayerRun(currentRaw ?? null);
     const plan = update(current);
+
     if (!plan.write) {
-      await transaction.unwatch();
       return { run: current, value: plan.value };
     }
-    await transaction.multi();
-    await transaction.set(key, JSON.stringify(plan.run));
-    const committed = await transaction.exec();
-    if (committed !== null) {
-      await redis.expire(key, RUN_RETENTION_SECONDS);
-      return { run: plan.run, value: plan.value };
-    }
-    await new Promise((resolve) => setTimeout(resolve, 15 * (attempt + 1)));
-  }
-  throw new Error('The daily run changed too many times. Please retry.');
+
+    await redis.set(key, JSON.stringify(plan.run), {
+      expiration: new Date(Date.now() + RUN_RETENTION_SECONDS * 1000)
+    });
+    return { run: plan.run, value: plan.value };
+  });
 }
 
 async function playerRank(day: string, userId: string): Promise<number | null> {
@@ -128,7 +136,143 @@ async function storeCompletedResult(day: string, userId: string, username: strin
   return savedResult;
 }
 
-app.get('/api/health', (c) => c.json({ ok: true, app: 'SIGNAL' }));
+app.post('/api/inline-post-layout', async (c) => {
+  const postId = context.postId;
+  if (!postId) return c.json({ ok: false, message: 'This request is not attached to a Reddit post.' }, 400);
+
+  try {
+    const post = await reddit.getPostById(postId);
+    const currentStyles = await post.getCustomPostStyles();
+    if (currentStyles.height !== EntrypointHeight.TALL) {
+      await post.setCustomPostStyles({
+        height: EntrypointHeight.TALL,
+        backgroundColorDark: '#06131CFF',
+        backgroundColor: '#06131CFF'
+      });
+    }
+    return c.json({ ok: true, height: EntrypointHeight.TALL });
+  } catch (error) {
+    console.error('[SIGNAL] Could not update inline post height:', error);
+    return c.json({ ok: false, message: 'Could not update this post layout.' }, 500);
+  }
+});
+
+app.get('/api/health', async (c) => {
+  const userId = context.userId ?? null;
+  const probeKey = 'signal:v1:health:' + Date.now() + ':' + Math.random().toString(36).slice(2);
+  const lockKey = probeKey + ':lock';
+  const token = 'health-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+  let redisRead = false;
+  let redisWrite = false;
+  let redisLock = false;
+  let rotationState: 'missing' | 'valid' | 'invalid-json' | 'invalid-shape' | 'read-failed' = 'missing';
+  let rotationValueType = 'missing';
+
+  try {
+    await redis.set(probeKey, 'before', {
+      expiration: new Date(Date.now() + 60_000)
+    });
+    redisWrite = true;
+
+    const saved = await redis.get(probeKey);
+    if (saved !== 'before') throw new Error('Redis read-back did not return the value just written.');
+    redisRead = true;
+
+    const acquired = await redis.set(lockKey, token, {
+      nx: true,
+      expiration: new Date(Date.now() + 60_000)
+    });
+    if (acquired !== 'OK') throw new Error('Redis SET NX did not acquire an empty lock key.');
+
+    const duplicate = await redis.set(lockKey, 'second-owner', {
+      nx: true,
+      expiration: new Date(Date.now() + 60_000)
+    });
+    if (duplicate === 'OK') throw new Error('Redis SET NX allowed a second lock owner.');
+
+    if ((await redis.get(lockKey)) !== token) {
+      throw new Error('Redis lock did not preserve its owner token.');
+    }
+    redisLock = true;
+
+    const rawRotation = await redis.get(ROTATION_KEY);
+    rotationValueType = rawRotation === null || rawRotation === undefined ? 'missing' : typeof rawRotation;
+    if (rawRotation === null || rawRotation === undefined || rawRotation === '') {
+      rotationState = 'missing';
+    } else if (typeof rawRotation !== 'string') {
+      rotationState = 'invalid-shape';
+    } else {
+      try {
+        const parsed = JSON.parse(rawRotation) as {
+          version?: unknown; daily?: unknown; usedQuestionIds?: unknown; usedAnswerIds?: unknown
+        };
+        rotationState = parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+          && parsed.version === 1
+          && parsed.daily !== null && typeof parsed.daily === 'object' && !Array.isArray(parsed.daily)
+          && parsed.usedQuestionIds !== null && typeof parsed.usedQuestionIds === 'object' && !Array.isArray(parsed.usedQuestionIds)
+          && parsed.usedAnswerIds !== null && typeof parsed.usedAnswerIds === 'object' && !Array.isArray(parsed.usedAnswerIds)
+          ? 'valid'
+          : 'invalid-shape';
+      } catch {
+        rotationState = 'invalid-json';
+      }
+    }
+
+    if (rotationState === 'invalid-json' || rotationState === 'invalid-shape') {
+      throw new Error('The shared daily rotation key is ' + rotationState + '.');
+    }
+
+    try { await redis.del(probeKey, lockKey); } catch (cleanupError) {
+      console.error('[SIGNAL] Health probe cleanup failed:', cleanupError);
+    }
+
+    return c.json({
+      ok: true,
+      app: 'SIGNAL',
+      server: true,
+      redis: true,
+      redisRead,
+      redisWrite,
+      redisLock,
+      rotationState,
+      rotationValueType,
+      authenticated: Boolean(userId)
+    });
+  } catch (error) {
+    console.error('[SIGNAL] Backend health check failed:', error);
+    try { await redis.del(probeKey, lockKey); } catch { /* best-effort cleanup */ }
+
+    if (rotationState === 'missing') {
+      try {
+        const raw = await redis.get(ROTATION_KEY);
+        if (typeof raw === 'string') {
+          rotationValueType = typeof raw;
+          try { JSON.parse(raw); rotationState = 'valid'; }
+          catch { rotationState = 'invalid-json'; }
+        } else {
+          rotationState = raw == null ? 'missing' : 'invalid-shape';
+          rotationValueType = raw == null ? 'missing' : typeof raw;
+        }
+      } catch {
+        rotationState = 'read-failed';
+      }
+    }
+
+    return c.json({
+      ok: false,
+      app: 'SIGNAL',
+      server: true,
+      redis: false,
+      redisRead,
+      redisWrite,
+      redisLock,
+      rotationState,
+      rotationValueType,
+      authenticated: Boolean(userId),
+      message: error instanceof Error ? error.message : 'Unknown Redis health check error.'
+    }, 503);
+  }
+});
 
 app.get('/api/bootstrap', async (c) => {
   const day = getNewYorkDateKey();
@@ -260,7 +404,7 @@ app.post('/api/check-answer', async (c) => {
     | { kind: 'expired' }
     | { kind: 'limit'; attemptsRemaining: number }
     | { kind: 'fast'; attemptsRemaining: number }
-    | { kind: 'accepted'; result: { score: number; tier: string; note: string } }
+    | { kind: 'accepted'; result: { score: number; tier: string; note: string; matchedAnswer?: string } }
     | { kind: 'rejected'; attemptsRemaining: number };
   const outcome = await mutatePlayerRun<CheckOutcome>(day, userId, (current) => {
     if (!current || current.phase !== 'playing' || current.index !== selectedIndex
@@ -305,7 +449,8 @@ app.post('/api/check-answer', async (c) => {
           answer,
           score: match.score,
           tier: match.tier,
-          note: match.note
+          note: match.note,
+          ...(match.matchedAnswer ? { matchedAnswer: match.matchedAnswer } : {})
         }]
       };
       return { write: true, run: accepted, value: { kind: 'accepted' as const, result: match } };
@@ -634,15 +779,118 @@ app.post('/api/complete', (c) => c.json({
   message: 'Daily results are recorded by the server as you play. Refresh to sync your scan.'
 }, 410));
 
+const dailyPostKey = (day: string) => 'signal:v1:daily-post:' + day;
+const dailyPostLockKey = (day: string) => 'signal:v1:daily-post-lock:' + day;
+
+/** Creates one shared post for the New York calendar day. */
+async function ensureDailyPost(day = getNewYorkDateKey()): Promise<{ postId: string; url: string; created: boolean }> {
+  const subredditName = context.subredditName;
+  if (!subredditName) throw new Error('Missing subreddit context.');
+
+  const existing = await redis.get(dailyPostKey(day));
+  if (existing) {
+    return {
+      postId: existing,
+      url: 'https://www.reddit.com/r/' + subredditName + '/comments/' + existing.replace(/^t3_/, ''),
+      created: false
+    };
+  }
+
+  const token = `signal:${Date.now()}:${Math.random().toString(36).slice(2)}`;
+  await redis.set(dailyPostLockKey(day), token, {
+    nx: true,
+    expiration: new Date(Date.now() + 60_000)
+  });
+  const owner = await redis.get(dailyPostLockKey(day));
+
+  if (owner !== token) {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const winner = await redis.get(dailyPostKey(day));
+      if (winner) {
+        return {
+          postId: winner,
+          url: 'https://www.reddit.com/r/' + subredditName + '/comments/' + winner.replace(/^t3_/, ''),
+          created: false
+        };
+      }
+    }
+    throw new Error(`Daily SIGNAL post creation is already in progress for ${day}.`);
+  }
+
+  try {
+    const raced = await redis.get(dailyPostKey(day));
+    if (raced) {
+      return {
+        postId: raced,
+        url: 'https://www.reddit.com/r/' + subredditName + '/comments/' + raced.replace(/^t3_/, ''),
+        created: false
+      };
+    }
+
+    // Reserve today's seven prompts before the thread is opened by players.
+    await getRotatedDailySelection(day);
+    const post = await reddit.submitCustomPost({
+      subredditName,
+      title: 'SIGNAL // Find the signal in the noise',
+      entry: 'default'
+    });
+    await redis.set(dailyPostKey(day), post.id);
+
+    return {
+      postId: post.id,
+      url: 'https://www.reddit.com/r/' + subredditName + '/comments/' + post.id.replace(/^t3_/, ''),
+      created: true
+    };
+  } finally {
+    const currentOwner = await redis.get(dailyPostLockKey(day));
+    if (currentOwner === token) await redis.del(dailyPostLockKey(day));
+  }
+}
+
 app.post('/internal/menu/create-post', async (c) => {
   try {
-    const post = await reddit.submitCustomPost({ title: 'SIGNAL // Find the signal in the noise' });
-    return c.json({
-      navigateTo: 'https://reddit.com/r/' + context.subredditName + '/comments/' + post.id
-    });
+    const post = await ensureDailyPost();
+    return c.json({ navigateTo: post.url });
   } catch (error) {
     console.error('SIGNAL post creation failed:', error);
     return c.json({ showToast: 'Could not create the SIGNAL post.' }, 400);
+  }
+});
+
+app.post('/internal/triggers/on-app-install', async (c) => {
+  try {
+    const post = await ensureDailyPost();
+    console.log(`SIGNAL install: ${post.created ? 'created' : 'already had'} daily post ${post.postId}`);
+    return c.json({ status: 'ok' }, 200);
+  } catch (error) {
+    console.error('SIGNAL install post creation failed:', error);
+    return c.json({ status: 'error' }, 500);
+  }
+});
+
+app.post('/internal/triggers/on-app-upgrade', async (c) => {
+  try {
+    const post = await ensureDailyPost();
+    console.log(`SIGNAL upgrade: ${post.created ? 'created' : 'already had'} daily post ${post.postId}`);
+    return c.json({ status: 'ok' }, 200);
+  } catch (error) {
+    console.error('SIGNAL upgrade post creation failed:', error);
+    return c.json({ status: 'error' }, 500);
+  }
+});
+
+app.post('/internal/scheduler/daily-post', async (c) => {
+  // Run throughout the day in UTC. The post key uses New York date, so the
+  // first successful check after midnight creates today's post.
+  const day = getNewYorkDateKey();
+  try {
+    const post = await ensureDailyPost(day);
+    if (post.created) console.log(`SIGNAL scheduled post created for ${day}: ${post.postId}`);
+    return c.json({ status: 'ok', dateKey: day, created: post.created }, 200);
+  } catch (error) {
+    console.error(`SIGNAL scheduled post creation failed for ${day}:`, error);
+    return c.json({ status: 'error', dateKey: day }, 500);
   }
 });
 

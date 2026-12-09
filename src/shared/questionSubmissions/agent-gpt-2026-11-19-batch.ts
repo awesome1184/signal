@@ -37,7 +37,7 @@ export const QUESTION_SUBMISSIONS_DAILY_2026_11_19: Prompt[] = [
   {
     id: 'tree-species',
     channel: 'KEW TREE CHECKLIST',
-    prompt: 'Name an accepted tree species in Plants of the World Online.',
+    prompt: 'Name a species of tree.',
     context: 'The answer must be an accepted extant species in Kew’s Plants of the World Online whose species description identifies its life form as a tree. Use the accepted scientific binomial or a recognized common name identifying one species. Exclude synonyms, cultivars, hybrids, shrubs, vines, and other life forms not identified as trees in the record.',
     hint: 'The checklist spans tropical, temperate, desert, montane, and boreal trees.'
   },
@@ -79,7 +79,7 @@ export const QUESTION_SUBMISSIONS_DAILY_2026_11_19: Prompt[] = [
   {
     id: 'marine-mammal-species',
     channel: 'MARINE MAMMAL TAXONOMY',
-    prompt: 'Name a living marine mammal species recognized by the Society for Marine Mammalogy.',
+    prompt: 'Name a marine mammal.',
     context: 'The answer must be an extant species in the Society for Marine Mammalogy Committee on Taxonomy’s current List of Marine Mammal Species and Subspecies. Use the accepted scientific binomial or a recognized common name. Do not count subspecies, recently extinct species, proposed unnamed taxa, or non-marine mammals.',
     hint: 'The list includes whales, dolphins, porpoises, seals, sea lions, walruses, manatees, dugongs, sea otters, and polar bears.'
   },
@@ -114,14 +114,14 @@ export const QUESTION_SUBMISSIONS_DAILY_2026_11_19: Prompt[] = [
   {
     id: 'nfl-player',
     channel: 'NATIONAL FOOTBALL LEAGUE',
-    prompt: 'Name a player who appeared in at least one NFL regular-season game.',
+    prompt: 'Name an NFL player.',
     context: 'The answer must be an individual credited with at least one regular-season appearance in the National Football League. Players from all NFL eras qualify, including players with very short careers. College-only players, preseason-only participants, coaches, officials, and players who appeared only in other professional leagues do not qualify.',
     hint: 'The historical player register extends far beyond Super Bowl-era stars.'
   },
   {
     id: 'oscar-acting-nominee',
     channel: 'ACADEMY AWARDS ACTING ARCHIVE',
-    prompt: 'Name an actor who received a competitive Academy Award nomination for acting.',
+    prompt: 'Name an actor who received an Academy Award nomination.',
     context: 'The answer must be an individual nominated in one of the Academy Awards’ four competitive acting categories: Actor in a Leading Role, Actress in a Leading Role, Actor in a Supporting Role, or Actress in a Supporting Role. Winners and non-winning nominees both qualify. Exclude honorary awards, nominations only in non-acting categories, and nominations for people who were not credited as performers. Use the nominee’s recognized professional name.',
     hint: 'The list includes performers from silent cinema to the latest ceremony and from film industries around the world.'
   }
