@@ -404,7 +404,7 @@ app.post('/api/check-answer', async (c) => {
     | { kind: 'expired' }
     | { kind: 'limit'; attemptsRemaining: number }
     | { kind: 'fast'; attemptsRemaining: number }
-    | { kind: 'accepted'; result: { score: number; tier: string; note: string } }
+    | { kind: 'accepted'; result: { score: number; tier: string; note: string; matchedAnswer?: string } }
     | { kind: 'rejected'; attemptsRemaining: number };
   const outcome = await mutatePlayerRun<CheckOutcome>(day, userId, (current) => {
     if (!current || current.phase !== 'playing' || current.index !== selectedIndex
@@ -449,7 +449,8 @@ app.post('/api/check-answer', async (c) => {
           answer,
           score: match.score,
           tier: match.tier,
-          note: match.note
+          note: match.note,
+          ...(match.matchedAnswer ? { matchedAnswer: match.matchedAnswer } : {})
         }]
       };
       return { write: true, run: accepted, value: { kind: 'accepted' as const, result: match } };
@@ -778,22 +779,118 @@ app.post('/api/complete', (c) => c.json({
   message: 'Daily results are recorded by the server as you play. Refresh to sync your scan.'
 }, 410));
 
+const dailyPostKey = (day: string) => 'signal:v1:daily-post:' + day;
+const dailyPostLockKey = (day: string) => 'signal:v1:daily-post-lock:' + day;
+
+/** Creates one shared post for the New York calendar day. */
+async function ensureDailyPost(day = getNewYorkDateKey()): Promise<{ postId: string; url: string; created: boolean }> {
+  const subredditName = context.subredditName;
+  if (!subredditName) throw new Error('Missing subreddit context.');
+
+  const existing = await redis.get(dailyPostKey(day));
+  if (existing) {
+    return {
+      postId: existing,
+      url: 'https://www.reddit.com/r/' + subredditName + '/comments/' + existing.replace(/^t3_/, ''),
+      created: false
+    };
+  }
+
+  const token = `signal:${Date.now()}:${Math.random().toString(36).slice(2)}`;
+  await redis.set(dailyPostLockKey(day), token, {
+    nx: true,
+    expiration: new Date(Date.now() + 60_000)
+  });
+  const owner = await redis.get(dailyPostLockKey(day));
+
+  if (owner !== token) {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const winner = await redis.get(dailyPostKey(day));
+      if (winner) {
+        return {
+          postId: winner,
+          url: 'https://www.reddit.com/r/' + subredditName + '/comments/' + winner.replace(/^t3_/, ''),
+          created: false
+        };
+      }
+    }
+    throw new Error(`Daily SIGNAL post creation is already in progress for ${day}.`);
+  }
+
+  try {
+    const raced = await redis.get(dailyPostKey(day));
+    if (raced) {
+      return {
+        postId: raced,
+        url: 'https://www.reddit.com/r/' + subredditName + '/comments/' + raced.replace(/^t3_/, ''),
+        created: false
+      };
+    }
+
+    // Reserve today's seven prompts before the thread is opened by players.
+    await getRotatedDailySelection(day);
+    const post = await reddit.submitCustomPost({
+      subredditName,
+      title: 'SIGNAL // Find the signal in the noise',
+      entry: 'default'
+    });
+    await redis.set(dailyPostKey(day), post.id);
+
+    return {
+      postId: post.id,
+      url: 'https://www.reddit.com/r/' + subredditName + '/comments/' + post.id.replace(/^t3_/, ''),
+      created: true
+    };
+  } finally {
+    const currentOwner = await redis.get(dailyPostLockKey(day));
+    if (currentOwner === token) await redis.del(dailyPostLockKey(day));
+  }
+}
+
 app.post('/internal/menu/create-post', async (c) => {
   try {
-    const post = await reddit.submitCustomPost({
-      title: 'SIGNAL // Find the signal in the noise',
-      styles: {
-        height: EntrypointHeight.TALL,
-        backgroundColorDark: '#06131CFF',
-        backgroundColor: '#06131CFF'
-      }
-    });
-    return c.json({
-      navigateTo: 'https://reddit.com/r/' + context.subredditName + '/comments/' + post.id
-    });
+    const post = await ensureDailyPost();
+    return c.json({ navigateTo: post.url });
   } catch (error) {
     console.error('SIGNAL post creation failed:', error);
     return c.json({ showToast: 'Could not create the SIGNAL post.' }, 400);
+  }
+});
+
+app.post('/internal/triggers/on-app-install', async (c) => {
+  try {
+    const post = await ensureDailyPost();
+    console.log(`SIGNAL install: ${post.created ? 'created' : 'already had'} daily post ${post.postId}`);
+    return c.json({ status: 'ok' }, 200);
+  } catch (error) {
+    console.error('SIGNAL install post creation failed:', error);
+    return c.json({ status: 'error' }, 500);
+  }
+});
+
+app.post('/internal/triggers/on-app-upgrade', async (c) => {
+  try {
+    const post = await ensureDailyPost();
+    console.log(`SIGNAL upgrade: ${post.created ? 'created' : 'already had'} daily post ${post.postId}`);
+    return c.json({ status: 'ok' }, 200);
+  } catch (error) {
+    console.error('SIGNAL upgrade post creation failed:', error);
+    return c.json({ status: 'error' }, 500);
+  }
+});
+
+app.post('/internal/scheduler/daily-post', async (c) => {
+  // Run throughout the day in UTC. The post key uses New York date, so the
+  // first successful check after midnight creates today's post.
+  const day = getNewYorkDateKey();
+  try {
+    const post = await ensureDailyPost(day);
+    if (post.created) console.log(`SIGNAL scheduled post created for ${day}: ${post.postId}`);
+    return c.json({ status: 'ok', dateKey: day, created: post.created }, 200);
+  } catch (error) {
+    console.error(`SIGNAL scheduled post creation failed for ${day}:`, error);
+    return c.json({ status: 'error', dateKey: day }, 500);
   }
 });
 
