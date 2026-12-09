@@ -301,3 +301,351 @@ body,
     height: 60px;
   }
 }
+
+
+/* ---------------------------------------------------------------------------
+   Clean launch-screen pass.
+   Keep Signal's observatory identity and palette, but remove the decorative
+   atmosphere and make the first action obvious. This file is splash-only.
+--------------------------------------------------------------------------- */
+:root {
+  --splash-canvas: #111619;
+  --splash-panel: #1a2125;
+  --splash-border: #343f44;
+  --splash-text: #f1f0e9;
+  --splash-muted: #a5afb2;
+  --splash-cyan: #62dce7;
+  --splash-amber: #ffad55;
+}
+
+body {
+  background: var(--splash-canvas);
+}
+
+.splash-screen {
+  width: 100%;
+  height: 512px;
+  min-height: 512px;
+  max-height: 512px;
+  overflow: clip;
+  background: var(--splash-canvas);
+  color: var(--splash-text);
+}
+
+.splash-atmosphere {
+  display: none;
+}
+
+.splash-wrap {
+  display: grid;
+  grid-template-rows: 42px minmax(0, 1fr);
+  gap: 10px;
+  width: min(860px, calc(100% - 32px));
+  height: 100%;
+  margin: 0 auto;
+  padding: 8px 0;
+}
+
+.splash-header {
+  height: 42px;
+  min-height: 42px;
+  justify-content: center;
+  border: 0;
+}
+
+.splash-identity {
+  justify-content: center;
+  gap: 9px;
+}
+
+.splash-mark {
+  width: 30px;
+  height: 30px;
+  color: var(--splash-cyan);
+  border: 1px solid var(--splash-border);
+  border-radius: 8px;
+  background: var(--splash-panel);
+  box-shadow: none;
+}
+
+.splash-wordmark {
+  color: var(--splash-text);
+  font: 800 22px/1 Inter, ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: .04em;
+}
+
+.splash-wordmark span {
+  color: var(--splash-cyan);
+}
+
+.splash-tagline,
+.splash-header-status {
+  display: none;
+}
+
+.splash-hero {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 0;
+}
+
+.splash-copy {
+  display: flex;
+  width: 100%;
+  max-width: 690px;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.splash-eyebrow,
+.splash-promise {
+  display: none;
+}
+
+.splash-copy h1 {
+  margin: 0 0 8px;
+  color: var(--splash-text);
+  font: 750 clamp(27px, 4.6vw, 40px)/1.08 Inter, ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: -.035em;
+  text-transform: none;
+}
+
+.splash-copy h1 em {
+  color: var(--splash-cyan);
+  font-style: normal;
+}
+
+.splash-intro {
+  max-width: 560px;
+  margin: 0 0 12px;
+  color: var(--splash-muted);
+  font: 400 clamp(11px, 1.55vw, 14px)/1.45 Inter, ui-sans-serif, system-ui, sans-serif;
+  text-align: center;
+}
+
+.splash-play {
+  width: min(100%, 350px);
+  min-height: 48px;
+  justify-content: center;
+  gap: 11px;
+  padding: 9px 14px;
+  border: 1px solid var(--splash-amber);
+  border-radius: 8px;
+  color: #111619;
+  background: var(--splash-amber);
+  box-shadow: none;
+}
+
+.splash-play:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.04);
+  box-shadow: none;
+}
+
+.play-button-icon {
+  flex-basis: 27px;
+  width: 27px;
+  height: 27px;
+  border-color: rgba(17, 22, 25, .35);
+  border-radius: 50%;
+}
+
+.play-button-copy {
+  gap: 3px;
+}
+
+.play-button-copy strong {
+  font: 750 11px/1.1 Inter, ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: .045em;
+}
+
+.play-button-copy small {
+  color: rgba(17, 22, 25, .72);
+  font: 600 7px/1.1 Inter, ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: .035em;
+}
+
+.play-button-icon span {
+  border-left-color: #111619;
+}
+
+.play-arrow {
+  font-size: 18px;
+}
+
+.receiver-panel {
+  width: min(100%, 690px);
+  min-width: 0;
+  padding: 9px 12px 7px;
+  border: 1px solid var(--splash-border);
+  border-radius: 10px;
+  background: var(--splash-panel);
+  box-shadow: none;
+}
+
+.receiver-panel::before {
+  display: none;
+}
+
+.receiver-topline,
+.receiver-bottomline {
+  color: var(--splash-muted);
+  font: 600 8px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: .07em;
+}
+
+.receiver-state,
+.receiver-station {
+  color: var(--splash-muted);
+}
+
+.receiver-state i,
+.header-status-dot,
+.footer-signal-dot {
+  background: var(--splash-cyan);
+  box-shadow: none;
+}
+
+.scope-window {
+  height: clamp(88px, 17vh, 126px);
+  min-height: 0;
+  margin: 8px 0;
+  border: 1px solid #34464b;
+  border-radius: 6px;
+  background: var(--splash-canvas);
+}
+
+.scope-grid {
+  opacity: .18;
+}
+
+.scope-ring {
+  border-color: rgba(98, 220, 231, .18);
+}
+
+.scope-sweep {
+  background: conic-gradient(from 4deg, transparent 0 76%, rgba(98, 220, 231, .12) 88%, transparent 100%);
+}
+
+.scope-wave {
+  stroke: var(--splash-cyan);
+  filter: none;
+}
+
+.scope-lock {
+  fill: var(--splash-amber);
+  filter: none;
+}
+
+.scope-corner {
+  border-color: rgba(98, 220, 231, .5);
+}
+
+.scope-readout {
+  color: #778489;
+}
+
+.scope-readout b {
+  color: var(--splash-muted);
+}
+
+.frequency-bars i {
+  background: #34464b;
+}
+
+.frequency-bars i.bright {
+  background: var(--splash-cyan);
+  box-shadow: none;
+}
+
+.frequency-bars i.hot {
+  background: var(--splash-amber);
+  box-shadow: none;
+}
+
+.receiver-bottomline > span:last-child {
+  color: var(--splash-cyan);
+}
+
+.receiver-caption {
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px solid var(--splash-border);
+  color: #778489;
+  font: 500 7px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: .08em;
+}
+
+.splash-specs,
+.splash-footer {
+  display: none;
+}
+
+@media (max-width: 520px) {
+  .splash-wrap {
+    width: calc(100% - 22px);
+    grid-template-rows: 38px minmax(0, 1fr);
+    gap: 7px;
+    padding: 6px 0;
+  }
+
+  .splash-header {
+    height: 38px;
+    min-height: 38px;
+  }
+
+  .splash-copy h1 {
+    margin-bottom: 6px;
+    font-size: clamp(26px, 7vw, 34px);
+  }
+
+  .splash-intro {
+    margin-bottom: 8px;
+    font-size: 10px;
+    line-height: 1.35;
+  }
+
+  .splash-play {
+    min-height: 44px;
+    padding: 7px 10px;
+  }
+
+  .receiver-panel {
+    padding: 7px 9px 5px;
+  }
+
+  .scope-window {
+    height: clamp(72px, 15vh, 96px);
+    margin: 6px 0;
+  }
+
+  .receiver-caption {
+    font-size: 6px;
+  }
+}
+
+@media (max-width: 360px) {
+  .splash-copy h1 {
+    font-size: 25px;
+  }
+
+  .splash-intro {
+    font-size: 9px;
+  }
+
+  .play-button-copy small {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scope-sweep,
+  .scope-wave {
+    animation: none !important;
+  }
+}
