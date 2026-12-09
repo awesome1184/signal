@@ -7,7 +7,7 @@ import type { AnswerEntry } from '../shared/answerBank';
 
 let previewAnswerEntries: AnswerEntry[] | null = null;
 
-type Entry = { promptId: string; answer: string; score: number; tier: string; note: string; signalSeed?: number };
+type Entry = { promptId: string; answer: string; score: number; tier: string; note: string; matchedAnswer?: string; signalSeed?: number };
 type ReceiverPaths = { carrier: string; reticleX: number; reticleY: number };
 
 function receiverFrequency(seed: number): string {
@@ -246,7 +246,8 @@ function serverRunToState(value: unknown, fallbackDate: string): RunState | null
   )).slice(0, 7).map((entry) => ({
     promptId: entry.promptId, answer: entry.answer,
     score: Math.max(0, Math.min(100, Math.floor(entry.score))),
-    tier: entry.tier, note: entry.note
+    tier: entry.tier, note: entry.note,
+    ...(typeof entry.matchedAnswer === 'string' ? { matchedAnswer: entry.matchedAnswer.slice(0, 120) } : {})
   }));
   const phase = run.phase as RunState['phase'];
   const index = Math.max(0, Math.min(6, run.index as number));
@@ -280,6 +281,7 @@ function loadRun(dateKey: string): RunState {
       score: Math.max(0, Math.min(100, Math.floor(entry.score))),
       tier: entry.tier.slice(0, 32),
       note: entry.note.slice(0, 240),
+      ...(typeof entry.matchedAnswer === 'string' ? { matchedAnswer: entry.matchedAnswer.slice(0, 120) } : {}),
       ...(Number.isFinite(entry.signalSeed) ? { signalSeed: entry.signalSeed } : {})
     }));
     const phase = saved.phase as RunState['phase'];
@@ -1089,7 +1091,7 @@ function App() {
     };
 
     try {
-      let result: { score: number; tier: string; note: string } | null = null;
+      let result: { score: number; tier: string; note: string; matchedAnswer?: string } | null = null;
       let updatedRun: RunState | null = null;
       if (DEMO_MODE) {
         const module = await import('../shared/answerBank');
@@ -1135,7 +1137,10 @@ function App() {
       }
       setLastUnmatchedAnswer(''); setReportSent(false);
       await animateCapture(result.score, result.tier);
-      const entry: Entry = { promptId: prompt.id, answer: clean, score: result.score, tier: result.tier, note: result.note, signalSeed };
+      const entry: Entry = {
+        promptId: prompt.id, answer: clean, score: result.score, tier: result.tier,
+        note: result.note, ...(result.matchedAnswer ? { matchedAnswer: result.matchedAnswer } : {}), signalSeed
+      };
       if (DEMO_MODE) {
         setGame((previous) => previous.phase === 'playing'
           ? { ...previous, phase: 'reveal', deadline: null, entries: [...previous.entries, entry] } : previous);
@@ -1614,6 +1619,9 @@ function App() {
                     <div className="signal-answer-readout">
                       <span>DECODED RESPONSE</span>
                       <strong>{currentEntry.answer || 'No answer transmitted'}</strong>
+                      {currentEntry.matchedAnswer && (
+                        <small className="signal-answer-autocorrect">AUTO-CORRECTED TO {currentEntry.matchedAnswer}</small>
+                      )}
                     </div>
                     <div className="signal-result-scan-total">
                       <span>SCAN TOTAL</span>
