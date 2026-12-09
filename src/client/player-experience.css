@@ -940,3 +940,9 @@
     line-height:1.4;
   }
 }
+
+
+.app-shell.phase-reveal .signal-answer-autocorrect {
+  display:block; margin-top:5px; color:#7ed7df;
+  font-size:9px; line-height:1.4; letter-spacing:.09em;
+}
