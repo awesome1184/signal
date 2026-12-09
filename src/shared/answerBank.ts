@@ -11,7 +11,7 @@ import { ANSWER_SUBMISSIONS_EVENING_BATCH } from './answerSubmissions/agent-gpt-
 import { ANSWER_SUBMISSIONS_DAILY_2026_11_18 } from './answerSubmissions/agent-gpt-2026-11-18-batch.js';
 import { ANSWER_SUBMISSIONS_DAILY_2026_11_19 } from './answerSubmissions/agent-gpt-2026-11-19-batch.js';
 
-export type AnswerResult = { score: number; tier: string; note: string; answerId?: string };
+export type AnswerResult = { score: number; tier: string; note: string; answerId?: string; matchedAnswer?: string };
 export type AnswerRecord = AnswerResult & { aliases: string[] };
 
 export type AnswerEntry = {
@@ -231,6 +231,22 @@ export function normalizeAnswer(value: string): string {
     .replace(/[\s-]+/g, ' ')
     .trim();
 }
+const EXCLUDED_CAR_MODEL_ANSWERS = new Set([
+  'Chevrolet S-10 Pickup', 'Chevrolet Silverado', 'Dodge Dakota',
+  'Ford F-100', 'Ford F-250', 'Ford F-350', 'Ford F-450', 'Ford F-550',
+  'Ford F-590', 'Ford F-600', 'Ford F-700', 'Ford F-800', 'Ford Ranger',
+  'GMC Canyon', 'GMC C/K Pickup', 'GMC P Truck Forward', 'GMC Sierra',
+  'Isuzu Pickup', 'Mazda B-Series', 'Mitsubishi Mighty Max',
+  'Nissan Frontier', 'Nissan Pickup', 'Nissan Titan',
+  'Ram 1500', 'Ram 2500', 'Ram 3500', 'Toyota Pick-Up'
+].map(normalizeAnswer));
+
+function isExcludedCarModelAnswer(answer: string): boolean {
+  return EXCLUDED_CAR_MODEL_ANSWERS.has(answer)
+    // Also catch the F-series pickup shorthand without punctuation.
+    || /^ford f ?(?:100|150|250|350|450|550|590|600|700|800)$/.test(answer);
+}
+
 
 const ANSWER_INDEX_BY_PROMPT = new Map<string, Map<string, AnswerRecord>>();
 for (const [promptId, records] of Object.entries(BANK)) {
@@ -281,16 +297,170 @@ export function getAnswerEntries(): AnswerEntry[] {
   return cachedAnswerEntries;
 }
 
+type FlexibleAnswerMatch = {
+  record: AnswerRecord;
+  distance: number;
+  extraTokens: number;
+};
+
+/** Small, bounded Levenshtein distance for correcting individual answer words. */
+function boundedEditDistance(left: string, right: string, limit: number): number | null {
+  if (Math.abs(left.length - right.length) > limit) return null;
+  if (left === right) return 0;
+
+  let previous = Array.from({ length: right.length + 1 }, (_, index) => index);
+  for (let row = 1; row <= left.length; row++) {
+    const current = new Array<number>(right.length + 1);
+    current[0] = row;
+    let rowMinimum = current[0];
+
+    for (let column = 1; column <= right.length; column++) {
+      const substitution = previous[column - 1] + (left[row - 1] === right[column - 1] ? 0 : 1);
+      current[column] = Math.min(
+        previous[column] + 1,
+        current[column - 1] + 1,
+        substitution
+      );
+      rowMinimum = Math.min(rowMinimum, current[column]);
+    }
+
+    if (rowMinimum > limit) return null;
+    previous = current;
+  }
+
+  return previous[right.length] <= limit ? previous[right.length] : null;
+}
+
+function tokenCorrectionLimit(token: string): number {
+  if (token.length >= 10) return 2;
+  if (token.length >= 5) return 1;
+  return 0;
+}
+
+/**
+ * Match shorthand or misspelled words against one catalog alias. Every input
+ * word must be accounted for; extra words in the catalog may provide specificity.
+ */
+function matchFlexibleAlias(input: string, alias: string): { distance: number; extraTokens: number } | null {
+  const inputTokens = input.split(' ').filter(Boolean);
+  const aliasTokens = alias.split(' ').filter(Boolean);
+  if (!inputTokens.length || !aliasTokens.length) return null;
+
+  let best: { distance: number; extraTokens: number } | null = null;
+
+  // Match in order. A two-word input may also join to one catalog token,
+  // which handles "diamond back" without matching arbitrary substrings.
+  const walk = (inputIndex: number, aliasStart: number, distance: number, matchedTokens: number): void => {
+    if (inputIndex === inputTokens.length) {
+      const candidate = {
+        distance,
+        extraTokens: aliasTokens.length - matchedTokens
+      };
+      if (!best || candidate.distance < best.distance
+        || (candidate.distance === best.distance && candidate.extraTokens < best.extraTokens)) {
+        best = candidate;
+      }
+      return;
+    }
+
+    const inputToken = inputTokens[inputIndex];
+    for (let aliasIndex = aliasStart; aliasIndex < aliasTokens.length; aliasIndex++) {
+      const singleDistance = boundedEditDistance(
+        inputToken,
+        aliasTokens[aliasIndex],
+        tokenCorrectionLimit(inputToken)
+      );
+      if (singleDistance !== null) {
+        walk(inputIndex + 1, aliasIndex + 1, distance + singleDistance, matchedTokens + 1);
+      }
+
+      if (inputIndex + 1 < inputTokens.length) {
+        const combined = inputToken + inputTokens[inputIndex + 1];
+        const combinedDistance = boundedEditDistance(
+          combined,
+          aliasTokens[aliasIndex],
+          tokenCorrectionLimit(combined)
+        );
+        if (combinedDistance !== null) {
+          walk(inputIndex + 2, aliasIndex + 1, distance + combinedDistance, matchedTokens + 1);
+        }
+      }
+    }
+  };
+
+  walk(0, 0, 0, 0);
+  return best;
+}
+
+function findFlexibleAnswer(promptId: string, answer: string): AnswerRecord | null {
+  const records = BANK[promptId] ?? [];
+  const candidatesById = new Map<string, FlexibleAnswerMatch>();
+
+  for (const record of records) {
+    let best: FlexibleAnswerMatch | null = null;
+    for (const alias of record.aliases) {
+      const normalizedAlias = normalizeAnswer(alias);
+      const match = matchFlexibleAlias(answer, normalizedAlias);
+      if (!match) continue;
+      const candidate = { record, ...match };
+      if (!best || candidate.distance < best.distance
+        || (candidate.distance === best.distance && candidate.extraTokens < best.extraTokens)) {
+        best = candidate;
+      }
+    }
+    if (best) {
+      const id = answerRecordId(promptId, best.record);
+      const previous = candidatesById.get(id);
+      if (!previous || best.distance < previous.distance
+        || (best.distance === previous.distance && best.extraTokens < previous.extraTokens)) {
+        candidatesById.set(id, best);
+      }
+    }
+  }
+
+  const candidates = [...candidatesById.values()];
+  if (!candidates.length) return null;
+
+  candidates.sort((left, right) =>
+    left.distance - right.distance || left.extraTokens - right.extraTokens
+  );
+  const best = candidates[0];
+  const equallyGood = candidates.filter((candidate) =>
+    candidate.distance === best.distance && candidate.extraTokens === best.extraTokens
+  );
+
+  // Never guess between two distinct catalog answers, even when they happen
+  // to share a score. Ambiguous shorthand needs a more specific response.
+  return equallyGood.length === 1 ? best.record : null;
+}
+
 export function evaluateAnswer(promptId: string, rawAnswer: string): AnswerResult | null {
   const answer = normalizeAnswer(rawAnswer);
   if (!answer) return null;
-  const match = ANSWER_INDEX_BY_PROMPT.get(promptId)?.get(answer);
-  return match ? {
-    score: match.score,
-    tier: match.tier,
-    note: match.note,
-    answerId: answerRecordId(promptId, match)
-  } : null;
+  if (promptId === 'car-model' && isExcludedCarModelAnswer(answer)) return null;
+
+  const exact = ANSWER_INDEX_BY_PROMPT.get(promptId)?.get(answer);
+  if (exact) {
+    const canonical = exact.aliases[0] ?? '';
+    return {
+      score: exact.score,
+      tier: exact.tier,
+      note: exact.note,
+      answerId: answerRecordId(promptId, exact),
+      ...(canonical && normalizeAnswer(canonical) !== answer ? { matchedAnswer: canonical } : {})
+    };
+  }
+
+  const corrected = findFlexibleAnswer(promptId, answer);
+  if (!corrected) return null;
+
+  return {
+    score: corrected.score,
+    tier: corrected.tier,
+    note: corrected.note,
+    answerId: answerRecordId(promptId, corrected),
+    matchedAnswer: corrected.aliases[0] ?? undefined
+  };
 }
 
 export function getTestAnswer(promptId: string, score: number): string | null {
